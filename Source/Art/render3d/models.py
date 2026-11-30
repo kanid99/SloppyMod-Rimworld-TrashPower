@@ -35,10 +35,11 @@ def gasifier(s):
     housing = s.mat(body, rough=0.45, metal=0.55)
     s.box(0.16, 0.44, 1.84, 1.5, 0.07, 0.39, housing, bevel=0.06)
     # Vent slats on the housing top, front right.
+    # Few and big, so they read zoomed out.
     slat = s.mat((96, 98, 100), rough=0.6)
-    for k in range(6):
-        a = 1.3 + 0.46 * (k + 0.5) / 6
-        s.box(a - 0.018, 0.5, a + 0.018, 0.72, 0.385, 0.40, slat, bevel=0.004)
+    for k in range(4):
+        a = 1.3 + 0.46 * (k + 0.5) / 4
+        s.box(a - 0.03, 0.5, a + 0.03, 0.72, 0.385, 0.405, slat, bevel=0.006)
     # Status panel: dark glass, a teal trace and a teal frame glow.
     s.box(1.28, 0.8, 1.74, 1.08, 0.39, 0.42, s.mat((70, 74, 78)), bevel=0.01)
     s.box(1.3, 0.82, 1.72, 1.06, 0.42, 0.425, s.mat((30, 40, 42), rough=0.15, metal=0.0))
@@ -49,9 +50,9 @@ def gasifier(s):
     s.torus(0.72, 1.0, 0.535, 0.3, 0.018, s.mat(TEAL, rough=0.3, metal=0.2))
     bolt = s.mat((168, 170, 172), rough=0.3, metal=0.8)
     import math
-    for k in range(10):
-        ang = k * math.pi / 5
-        s.cyl(0.72 + math.cos(ang) * 0.34, 1.0 + math.sin(ang) * 0.34, 0.016, 0.53, 0.02, bolt, bevel=0, verts=12)
+    for k in range(6):
+        ang = k * math.pi / 3 + math.pi / 6
+        s.cyl(0.72 + math.cos(ang) * 0.34, 1.0 + math.sin(ang) * 0.34, 0.03, 0.53, 0.025, bolt, bevel=0.006, verts=16)
     s.cyl(0.72, 1.0, 0.1, 0.53, 0.03, s.mat(tuple(int(c * 0.82) for c in body)), bevel=0.01)
     # Filter bank: three identical canisters.
     can = s.mat((176, 180, 184), rough=0.35, metal=0.6)

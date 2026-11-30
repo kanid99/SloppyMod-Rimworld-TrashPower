@@ -5,10 +5,12 @@ effect points, loose parts): the footprint is drawn flat at CELL px per cell, an
 the screen by LIFT cells per cell. In 3D that is a top-down orthographic camera over a model
 SHEARED along the screen's up axis - y' = y + LIFT * z - after rotating it for the view.
 
-Styling follows Vanilla Furniture Expanded - Factory and core RimWorld: matte, painted-looking
-shading lit softly from the top of the screen; a solid black silhouette outline (VFE: 6px at
-128px per cell, so OUTLINE_CELLS of a cell); dark grey seams where separate parts meet; and NO
-baked cast shadow - the game draws building shadows itself.
+Styling follows core RimWorld first, and Vanilla Furniture Expanded - Factory (which imitates
+it): big chunky forms with few, large details that still read zoomed out; matte, painted-looking
+shading lit from the top of the screen, tops light and front faces darker; a heavy solid black
+silhouette outline (core: about a tenth of a cell; VFE: about a twentieth - OUTLINE_CELLS sits
+between); dark grey seams where separate parts meet; and NO baked cast shadow - the game draws
+building shadows itself.
 
 A model is written once in machine coordinates (cells): `a` across its front from left to right,
 `f` from the front (0) to the back, `z` up. Views rotate the model, never the light: the sun
@@ -24,8 +26,8 @@ from mathutils import Matrix
 CELL = 192
 LIFT = 0.55
 INTAKE_GREEN = (91, 175, 94)
-OUTLINE_CELLS = 6 / 128        # VFE's silhouette width
-SEAM_CELLS = 2.5 / 128         # VFE's inner part lines
+OUTLINE_CELLS = 0.075          # core RimWorld ~0.1 of a cell, VFE ~0.047
+SEAM_CELLS = 3 / 192           # inner part lines
 OUTLINE = (0, 0, 0)
 SEAM = (48, 48, 48)   # must match draw_sprites.INTAKE_GREEN and CompHopperFeed.IntakeColor
 
@@ -79,7 +81,7 @@ class Scene:
 
         # Sun from the top of the screen, a little left; soft. A dim sky fills the shadows.
         sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-        sun.data.energy = 1.6
+        sun.data.energy = 2.0
         sun.data.angle = math.radians(35)
         sun.rotation_euler = (math.radians(-38), math.radians(-14), 0)
         sc.collection.objects.link(sun)
@@ -87,7 +89,7 @@ class Scene:
         world.use_nodes = True
         bg = world.node_tree.nodes["Background"]
         bg.inputs[0].default_value = (1, 1, 1, 1)
-        bg.inputs[1].default_value = 0.55
+        bg.inputs[1].default_value = 0.45
         sc.world = world
 
     # --- materials
