@@ -189,3 +189,19 @@ is what brought it into range.
 | `make_about_art.py` | the store preview and mod icon |
 | `contact_sheet.py` | every building view on one sheet, loose parts included |
 | `compose.py` | a building plus its loose-part layers, optionally shaken |
+
+## 3D renders (render3d/)
+The burners are modelled in Blender and rendered by `render3d/render.py` (Python 3.11 with
+`pip install bpy`): `python3 Source/Art/render3d/render.py all`, then `verify_art.py`.
+
+- `stb3d.py` sets up the scene: the 2D art's projection (machine rotated per view, then sheared so
+  height leans up the screen by LIFT, baked into the meshes), a fixed sun from the top of the
+  screen, matte materials, an unlit intake green, and the inking - a heavy black silhouette outline
+  (OUTLINE_CELLS) and dark seams where separate parts meet, from a one-sample object-ID render.
+  No baked shadow: RimWorld draws building shadows itself.
+- `models.py` has one function per building, in machine coordinates. Rule: a low front deck with
+  the intake, and the tall masses further back, or they lean over the intake in the north view.
+  Parts added under `s.layer = "LooseA"` render as that CompLooseParts layer; pieces under
+  `s.part = ...` count as one part (no seams between them).
+- Style reference: core RimWorld (heavy outline about a tenth of a cell, chunky forms, few large
+  details) and VFE Factory (outline about a twentieth of a cell, warm greys, dark seams).

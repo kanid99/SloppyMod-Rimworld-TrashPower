@@ -62,6 +62,14 @@ class Scene:
         sc.render.filter_size = 1.2
         self.sc = sc
         self.mats = {}
+        # Loose parts (CompLooseParts): objects added while `layer` is set go in that layer, which
+        # renders separately; the building itself is everything with no layer.
+        self.layer = None
+        self.layers = {}
+        # Pieces added while `part` is set count as one part: no seams drawn between them (bolts on
+        # a cap, a gauge's dial on its stalk).
+        self.part = None
+        self._parts = {}
 
         # The view: rotate the machine onto the canvas (as stb_draw.View.pt), then shear height up.
         W, D, M = width, depth, margin
@@ -137,7 +145,12 @@ class Scene:
         return ob
 
     def _bake(self, ob):
-        ob.pass_index = len([o for o in bpy.data.objects if o.type == "MESH"])
+        if self.layer:
+            self.layers.setdefault(self.layer, []).append(ob)
+        n = len([o for o in bpy.data.objects if o.type == "MESH"])
+        if self.part is not None:
+            n = self._parts.setdefault(self.part, n)
+        ob.pass_index = n
         """Machine space -> canvas, baked into the mesh. An object's own matrix can't hold the
         shear (Blender splits it into location, rotation and scale and loses it), so the view goes
         into the vertices and the object is left at identity."""
@@ -193,6 +206,78 @@ class Scene:
         self._bake(ob)
         return ob
 
+    def plate(self, a0, f0, a1, f1, z0, z1, mat, chamfer=0.0, bevel=0.02):
+        """A box with its corners chamfered off in plan - a skid, a welded plate."""
+        import bmesh
+        c = chamfer
+        pts = [(a0 + c, f0), (a1 - c, f0), (a1, f0 + c), (a1, f1 - c), (a1 - c, f1), (a0 + c, f1),
+               (a0, f1 - c), (a0, f0 + c)] if c > 0 else [(a0, f0), (a1, f0), (a1, f1), (a0, f1)]
+        bm = bmesh.new()
+        bot = [bm.verts.new((x, y, z0)) for x, y in pts]
+        top = [bm.verts.new((x, y, z1)) for x, y in pts]
+        bm.faces.new(list(reversed(bot)))
+        bm.faces.new(top)
+        n = len(pts)
+        for i in range(n):
+            bm.faces.new((bot[i], bot[(i + 1) % n], top[(i + 1) % n], top[i]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        mesh = bpy.data.meshes.new("plate")
+        bm.to_mesh(mesh)
+        bm.free()
+        ob = bpy.data.objects.new("plate", mesh)
+        self.sc.collection.objects.link(ob)
+        bpy.context.view_layer.objects.active = ob
+        for o in bpy.context.selected_objects:
+            o.select_set(False)
+        ob.select_set(True)
+        return self._place(ob, mat, bevel)
+
+    def dome(self, a, f, z, r, h, mat):
+        """A shallow dome cap: a half sphere squashed to height h, base at z."""
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(a, f, z), segments=40, ring_count=20)
+        ob = bpy.context.object
+        ob.scale = (r, r, h)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        bpy.ops.object.shade_smooth()
+        return self._place(ob, mat, 0.0)
+
+    def drum(self, a0, a1, f, z, r, mat, along="a", bevel=0.02):
+        """A cylinder lying on its side, axis along a (or f), centre line at height z."""
+        L = abs(a1 - a0)
+        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=r, depth=L)
+        ob = bpy.context.object
+        if along == "a":
+            ob.rotation_euler = (0, math.radians(90), 0)
+            ob.location = ((a0 + a1) / 2, f, z)
+        else:
+            ob.rotation_euler = (math.radians(90), 0, 0)
+            ob.location = (f, (a0 + a1) / 2, z)
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=False)
+        return self._place(ob, mat, bevel)
+
+    def cable(self, pts, r, mat):
+        """A sagging cable or bent pipe through the given (a, f, z) points."""
+        cu = bpy.data.curves.new("cable", "CURVE")
+        cu.dimensions = "3D"
+        cu.bevel_depth = r
+        cu.bevel_resolution = 4
+        sp = cu.splines.new("NURBS")
+        sp.points.add(len(pts) - 1)
+        for i, (a, f, z) in enumerate(pts):
+            sp.points[i].co = (a, f, z, 1)
+        sp.use_endpoint_u = True
+        sp.order_u = min(4, len(pts))
+        ob = bpy.data.objects.new("cable", cu)
+        self.sc.collection.objects.link(ob)
+        for o in bpy.context.selected_objects:
+            o.select_set(False)
+        bpy.context.view_layer.objects.active = ob
+        ob.select_set(True)
+        bpy.ops.object.convert(target="MESH")
+        ob = bpy.context.object
+        bpy.ops.object.shade_smooth()
+        return self._place(ob, mat, 0.0)
+
     def render(self, path):
         """Renders, then inks it as VFE does: a solid black outline round the silhouette and dark
         seams where separate parts meet. The parts are found by a second, one-sample render with
@@ -201,8 +286,36 @@ class Scene:
         import os
         import numpy as np
         sc = self.sc
+        for obs in self.layers.values():
+            for ob in obs:
+                ob.hide_render = True
         sc.render.filepath = path
         bpy.ops.render.render(write_still=True)
+        self._ink(path, OUTLINE_CELLS)
+
+    def render_layer(self, name, path):
+        """One loose-part layer alone, on the building's canvas: the building's own parts hold
+        it out where they stand in front of it, so it lines up when CompLooseParts shakes it.
+        A lighter outline than the building's - these are cables and gauges."""
+        sc = self.sc
+        mine = set(self.layers.get(name, []))
+        for ob in sc.objects:
+            if ob.type != "MESH":
+                continue
+            ob.hide_render = False
+            ob.is_holdout = ob not in mine and not any(ob in v for v in self.layers.values())
+            if ob not in mine and any(ob in v for v in self.layers.values()):
+                ob.hide_render = True
+        sc.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        for ob in sc.objects:
+            ob.is_holdout = False
+        self._ink(path, SEAM_CELLS)
+
+    def _ink(self, path, outline_cells):
+        import os
+        import numpy as np
+        sc = self.sc
 
         # The ID render.
         idmat = bpy.data.materials.new("id")
@@ -241,25 +354,33 @@ class Scene:
         oid = np.rint(ids[:, :, 0] * 1024).astype(np.int32)
         inside = px[:, :, 3] > 0.5
 
+        def shift(a, dy, dx, fill):
+            """a moved by (dy, dx), with `fill` coming in at the edges (np.roll would wrap)."""
+            out = np.full_like(a, fill)
+            H, W = a.shape
+            out[max(dy, 0):H + min(dy, 0), max(dx, 0):W + min(dx, 0)] = \
+                a[max(-dy, 0):H + min(-dy, 0), max(-dx, 0):W + min(-dx, 0)]
+            return out
+
         def grow(mask, r):
             g = mask.copy()
             for dy in range(-r, r + 1):
                 for dx in range(-r, r + 1):
                     if dx * dx + dy * dy <= r * r + 1:
-                        g |= np.roll(np.roll(mask, dy, 0), dx, 1)
+                        g |= shift(mask, dy, dx, False)
             return g
 
         # Seams: a part's edge where the neighbouring pixel belongs to another part.
         edge = np.zeros_like(inside)
         for dy, dx in ((0, 1), (1, 0)):
-            other = np.roll(np.roll(oid, dy, 0), dx, 1)
-            diff = (oid != other) & inside & np.roll(np.roll(inside, dy, 0), dx, 1)
+            other = shift(oid, dy, dx, -1)
+            diff = (oid != other) & inside & shift(inside, dy, dx, False)
             edge |= diff
         seam_r = max(1, round(SEAM_CELLS * CELL / 2))
         seam = grow(edge, seam_r - 1) & inside if seam_r > 1 else edge
         px[seam, 0:3] = np.array(SEAM, dtype=np.float32) / 255.0
         # The silhouette outline, drawn outward from the shape.
-        r = max(1, round(OUTLINE_CELLS * CELL))
+        r = max(1, round(outline_cells * CELL))
         ring = grow(inside, r) & ~inside
         px[ring, 0:3] = np.array(OUTLINE, dtype=np.float32) / 255.0
         px[ring, 3] = 1.0

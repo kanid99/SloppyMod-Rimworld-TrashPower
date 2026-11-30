@@ -1515,12 +1515,9 @@ def turbine_motion(rot):
 
 
 if __name__ == "__main__":
+    # The burners are rendered in 3D now (Source/Art/render3d: render.py). Their 2D functions stay
+    # for reference but no longer write the textures.
     for r in ROTS:
-        cobbled_stove(r)
-        gasifier(r)
-        large_cobbled_stove(r)
-        large_gasifier(r)
-        industrial_gasifier(r)
         fuel_hopper(r)
         steam_vent(r)
         exhaust_port_wall(r)
