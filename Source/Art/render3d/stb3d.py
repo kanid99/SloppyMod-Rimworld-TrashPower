@@ -5,6 +5,11 @@ effect points, loose parts): the footprint is drawn flat at CELL px per cell, an
 the screen by LIFT cells per cell. In 3D that is a top-down orthographic camera over a model
 SHEARED along the screen's up axis - y' = y + LIFT * z - after rotating it for the view.
 
+Styling follows Vanilla Furniture Expanded - Factory and core RimWorld: matte, painted-looking
+shading lit softly from the top of the screen; a solid black silhouette outline (VFE: 6px at
+128px per cell, so OUTLINE_CELLS of a cell); dark grey seams where separate parts meet; and NO
+baked cast shadow - the game draws building shadows itself.
+
 A model is written once in machine coordinates (cells): `a` across its front from left to right,
 `f` from the front (0) to the back, `z` up. Views rotate the model, never the light: the sun
 always comes from the top of the screen, a little to the left, so shadows fall down and right.
@@ -18,7 +23,11 @@ from mathutils import Matrix
 
 CELL = 192
 LIFT = 0.55
-INTAKE_GREEN = (91, 175, 94)   # must match draw_sprites.INTAKE_GREEN and CompHopperFeed.IntakeColor
+INTAKE_GREEN = (91, 175, 94)
+OUTLINE_CELLS = 6 / 128        # VFE's silhouette width
+SEAM_CELLS = 2.5 / 128         # VFE's inner part lines
+OUTLINE = (0, 0, 0)
+SEAM = (48, 48, 48)   # must match draw_sprites.INTAKE_GREEN and CompHopperFeed.IntakeColor
 
 
 def lin(c):
@@ -70,27 +79,19 @@ class Scene:
 
         # Sun from the top of the screen, a little left; soft. A dim sky fills the shadows.
         sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-        sun.data.energy = 2.3
-        sun.data.angle = math.radians(10)
+        sun.data.energy = 1.6
+        sun.data.angle = math.radians(35)
         sun.rotation_euler = (math.radians(-38), math.radians(-14), 0)
         sc.collection.objects.link(sun)
         world = bpy.data.worlds.new("world")
         world.use_nodes = True
         bg = world.node_tree.nodes["Background"]
-        bg.inputs[0].default_value = (0.55, 0.57, 0.6, 1)
-        bg.inputs[1].default_value = 0.42
+        bg.inputs[0].default_value = (1, 1, 1, 1)
+        bg.inputs[1].default_value = 0.55
         sc.world = world
 
-        # Shadow catcher: transparent ground that keeps only the shadows.
-        bpy.ops.mesh.primitive_plane_add(size=1)
-        g = bpy.context.object
-        g.scale = (self.cols * 3, self.rows * 3, 1)
-        g.location = (self.cols / 2, self.rows / 2, 0)
-        g.is_shadow_catcher = True
-        self.ground = g
-
     # --- materials
-    def mat(self, rgb, rough=0.55, metal=0.4, emit=False, name=None):
+    def mat(self, rgb, rough=0.85, metal=0.0, emit=False, name=None):
         key = (tuple(rgb), rough, metal, emit)
         if key in self.mats:
             return self.mats[key]
@@ -110,7 +111,11 @@ class Scene:
             b = nt.nodes["Principled BSDF"]
             b.inputs["Base Color"].default_value = lin(rgb)
             b.inputs["Roughness"].default_value = rough
-            b.inputs["Metallic"].default_value = metal
+            # Matte and painted, as VFE's machines are: barely any shine, metal or not.
+            b.inputs["Metallic"].default_value = min(metal, 0.15)
+            b.inputs["Roughness"].default_value = max(rough, 0.7)
+            if "Specular IOR Level" in b.inputs:
+                b.inputs["Specular IOR Level"].default_value = 0.15
         self.mats[key] = m
         return m
 
@@ -130,6 +135,7 @@ class Scene:
         return ob
 
     def _bake(self, ob):
+        ob.pass_index = len([o for o in bpy.data.objects if o.type == "MESH"])
         """Machine space -> canvas, baked into the mesh. An object's own matrix can't hold the
         shear (Blender splits it into location, rotation and scale and loses it), so the view goes
         into the vertices and the object is left at identity."""
@@ -185,46 +191,78 @@ class Scene:
         self._bake(ob)
         return ob
 
-    def render(self, path, outline_px=2):
-        """Renders, then outlines the silhouette: a quick second render of the model alone gives
-        its coverage; grown by outline_px, the ring outside it is drawn near-black (14,14,14),
-        over the soft shadow, as the 2D art's silhouette was."""
+    def render(self, path):
+        """Renders, then inks it as VFE does: a solid black outline round the silhouette and dark
+        seams where separate parts meet. The parts are found by a second, one-sample render with
+        every object painted its own flat ID colour (unanti-aliased); the seams are where that ID
+        changes inside the silhouette."""
+        import os
         import numpy as np
         sc = self.sc
         sc.render.filepath = path
         bpy.ops.render.render(write_still=True)
-        if outline_px <= 0:
-            return
-        samples, denoise = sc.cycles.samples, sc.cycles.use_denoising
-        sc.cycles.samples, sc.cycles.use_denoising = 1, False
-        self.ground.hide_render = True
-        mask_path = path[:-4] + ".mask.png"
-        sc.render.filepath = mask_path
+
+        # The ID render.
+        idmat = bpy.data.materials.new("id")
+        idmat.use_nodes = True
+        nt = idmat.node_tree
+        for n in list(nt.nodes):
+            nt.nodes.remove(n)
+        info = nt.nodes.new("ShaderNodeObjectInfo")
+        div = nt.nodes.new("ShaderNodeMath")
+        div.operation = "DIVIDE"
+        div.inputs[1].default_value = 1024.0
+        em = nt.nodes.new("ShaderNodeEmission")
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        nt.links.new(info.outputs["Object Index"], div.inputs[0])
+        nt.links.new(div.outputs[0], em.inputs["Strength"])
+        nt.links.new(em.outputs[0], out.inputs[0])
+        vl = sc.view_layers[0]
+        saved = (sc.cycles.samples, sc.cycles.use_denoising, sc.render.filter_size,
+                 sc.view_settings.view_transform, sc.render.image_settings.color_depth)
+        sc.cycles.samples, sc.cycles.use_denoising, sc.render.filter_size = 1, False, 0.01
+        sc.view_settings.view_transform = "Raw"
+        sc.render.image_settings.color_depth = "16"
+        vl.material_override = idmat
+        id_path = path[:-4] + ".id.png"
+        sc.render.filepath = id_path
         bpy.ops.render.render(write_still=True)
-        self.ground.hide_render = False
-        sc.cycles.samples, sc.cycles.use_denoising = samples, denoise
+        vl.material_override = None
+        (sc.cycles.samples, sc.cycles.use_denoising, sc.render.filter_size,
+         sc.view_settings.view_transform, sc.render.image_settings.color_depth) = saved
 
         img = bpy.data.images.load(path)
-        msk = bpy.data.images.load(mask_path)
+        idi = bpy.data.images.load(id_path)
         w, h = img.size
         px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
-        m = np.array(msk.pixels[:], dtype=np.float32).reshape(h, w, 4)[:, :, 3] > 0.5
-        grown = m.copy()
-        r = outline_px
-        for dy in range(-r, r + 1):
-            for dx in range(-r, r + 1):
-                if dx * dx + dy * dy > r * r + 1:
-                    continue
-                grown |= np.roll(np.roll(m, dy, 0), dx, 1)
-        ring = grown & ~m
-        dark = 14 / 255.0
-        dark_lin = dark / 12.92 if dark <= 0.04045 else ((dark + 0.055) / 1.055) ** 2.4
-        # Image pixels from a saved PNG are sRGB-encoded floats (non-linear); keep it simple.
-        px[ring, 0:3] = dark
+        ids = np.array(idi.pixels[:], dtype=np.float32).reshape(h, w, 4)
+        oid = np.rint(ids[:, :, 0] * 1024).astype(np.int32)
+        inside = px[:, :, 3] > 0.5
+
+        def grow(mask, r):
+            g = mask.copy()
+            for dy in range(-r, r + 1):
+                for dx in range(-r, r + 1):
+                    if dx * dx + dy * dy <= r * r + 1:
+                        g |= np.roll(np.roll(mask, dy, 0), dx, 1)
+            return g
+
+        # Seams: a part's edge where the neighbouring pixel belongs to another part.
+        edge = np.zeros_like(inside)
+        for dy, dx in ((0, 1), (1, 0)):
+            other = np.roll(np.roll(oid, dy, 0), dx, 1)
+            diff = (oid != other) & inside & np.roll(np.roll(inside, dy, 0), dx, 1)
+            edge |= diff
+        seam_r = max(1, round(SEAM_CELLS * CELL / 2))
+        seam = grow(edge, seam_r - 1) & inside if seam_r > 1 else edge
+        px[seam, 0:3] = np.array(SEAM, dtype=np.float32) / 255.0
+        # The silhouette outline, drawn outward from the shape.
+        r = max(1, round(OUTLINE_CELLS * CELL))
+        ring = grow(inside, r) & ~inside
+        px[ring, 0:3] = np.array(OUTLINE, dtype=np.float32) / 255.0
         px[ring, 3] = 1.0
         img.pixels[:] = px.ravel()
         img.filepath_raw = path
         img.file_format = "PNG"
         img.save()
-        import os
-        os.remove(mask_path)
+        os.remove(id_path)
