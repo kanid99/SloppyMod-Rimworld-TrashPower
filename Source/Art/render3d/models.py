@@ -682,6 +682,22 @@ def curved_patch(s, pa0, pf0, pa1, pf1, da0, da1, z0, h, col, thick=0.018, bolts
     return ob
 
 
+CASING_K = 0.42     # a turbine casing section's height / width: one profile, every section
+
+
+def casing_(s, a0, f0, a1, f1, zc, col):
+    """A turbine casing section round the shaft at height zc: every section and flange ring shares
+    the same oval profile (height = CASING_K x width), so they read as rings round one rotor,
+    stepping wider, rather than drums of different shapes. Returns (z0, h) for drum_top."""
+    h = CASING_K * (a1 - a0)
+    z0 = zc - h / 2
+    drum(s, a0, f0, a1, f1, z0, h, col, axis="f")
+    return z0, h
+
+
+SHAFT = 0.19        # the turbines' shaft height: casing tops 0.33 / 0.375 / 0.425, as the 2D art
+
+
 def stud_row(s, pts_z, r, col):
     s.part = ("studs", pts_z[0])
     for a, f, z in pts_z:
@@ -706,20 +722,19 @@ def steam_turbine(s):
     cylinder(s, 0.38, 0.74, 0.2, 0.07, 0.36, sh(steel, 1.05), rings=2)
     s.torus(0.38, 0.74, 0.437, 0.148, 0.014, s.mat(HOT))
     s.cyl(0.38, 0.74, 0.06, 0.43, 0.03, s.mat(sh(steel, 0.85)), bevel=0.008)
-    pipe(s, 0.58, 0.74, 0.68, 0.74, 0.28, 0.08, sh(steel, 0.95))
+    pipe(s, 0.58, 0.74, 0.7, 0.74, SHAFT - 0.04, 0.08, sh(steel, 0.95))     # chest to casing, on the shaft line
     slab(s, 0.8, 0.3, 1.2, 0.48, 0.07, 0.2, sh(steel, 0.9), radius=0.03)
     slab(s, 0.34, 1.54, 1.66, 1.98, 0.07, 0.16, sh(steel, 0.8), radius=0.03, chamfer=0.06)
-    for a0, a1, f0, f1, h in ((0.66, 1.34, 0.48, 1.0, 0.26), (0.56, 1.44, 1.04, 1.46, 0.3), (0.44, 1.56, 1.5, 1.96, 0.36)):
-        z0, hh = (0.07, h) if h < 0.36 else (0.23, 0.22)
-        drum(s, a0, f0, a1, f1, z0, hh, casing, axis="f")
+    for a0, a1, f0, f1 in ((0.66, 1.34, 0.48, 1.0), (0.56, 1.44, 1.04, 1.46), (0.44, 1.56, 1.5, 1.96)):
+        z0, hh = casing_(s, a0, f0, a1, f1, SHAFT, casing)
         top = z0 + hh
         line(s, 1.0, f0 + 0.04, 1.0, f1 - 0.04, top - 0.002, 0.016, sh(casing, 0.62), h=0.005)
         n = max(2, int((f1 - f0) / 0.1))
         stud_row(s, [(1.0 + da, f0 + 0.07 + (f1 - f0 - 0.14) * k / max(1, n - 1), drum_top(1.0 + da, a0, a1, z0, hh))
                      for k in range(n) for da in (-0.07, 0.07)], 0.014, sh(casing, 1.22))
-    for a0, a1, f, h in ((0.62, 1.38, 1.02, 0.3), (0.52, 1.48, 1.48, 0.36)):
-        drum(s, a0, f - 0.03, a1, f + 0.03, 0.07, h + 0.02, sh(casing, 1.1), axis="f")
-        stud_row(s, [(a, f, drum_top(a, a0, a1, 0.07, h + 0.02)) for a in
+    for a0, a1, f in ((0.62, 1.38, 1.02), (0.52, 1.48, 1.48)):
+        z0, hh = casing_(s, a0, f - 0.03, a1, f + 0.03, SHAFT, sh(casing, 1.1))
+        stud_row(s, [(a, f, drum_top(a, a0, a1, z0, hh)) for a in
                      (a0 + 0.06 + (a1 - a0 - 0.12) * k / 6 for k in range(7))], 0.013, sh(casing, 1.25))
     slab(s, 0.8, 1.96, 1.2, 2.12, 0.07, 0.24, sh(steel, 0.9), radius=0.03)
     drum(s, 0.9, 1.98, 1.1, 2.14, 0.2, 0.1, sh(steel, 1.1), axis="f")
@@ -748,16 +763,18 @@ def cobbled_turbine(s):
     cylinder(s, 0.38, 0.74, 0.2, 0.07, 0.3, sh(RUST, 1.05), rings=3)
     s.torus(0.38, 0.74, 0.377, 0.144, 0.014, s.mat(HOT))
     s.cyl(0.38, 0.74, 0.068, 0.37, 0.03, s.mat(sh(RUST, 0.72)), bevel=0.008)
-    pipe(s, 0.58, 0.74, 0.7, 0.74, 0.25, 0.08, sh(STEEL, 0.9))
+    pipe(s, 0.58, 0.74, 0.72, 0.74, SHAFT - 0.04, 0.08, sh(STEEL, 0.9))
     chock(s, 0.76, 0.28, 1.24, 0.36)
     slab(s, 0.8, 0.32, 1.2, 0.5, 0.1, 0.16, sh(STEEL, 0.82), radius=0.02)
     slab(s, 0.38, 1.56, 1.62, 1.98, 0.07, 0.12, sh(STEEL, 0.66), radius=0.02)
     chock(s, 0.5, 1.12, 0.62, 1.4)
     chock(s, 1.38, 1.12, 1.5, 1.4)
-    for a0, a1, f0, f1, z0, h, col, patch in ((0.69, 1.37, 0.48, 1.0, 0.07, 0.26, RUST, (0.8, 0.6, 0.96, 0.78)),
-                                              (0.54, 1.42, 1.04, 1.46, 0.1, 0.28, STEEL, None),
-                                              (0.42, 1.54, 1.5, 1.96, 0.19, 0.22, OLIVE, (1.18, 1.62, 1.42, 1.84))):
-        drum(s, a0, f0, a1, f1, z0, h, col, axis="f")
+    # Each scrap section sits a little off the line of the last - across, and a touch up or down -
+    # but they all share the casing profile, so the curves still read as one machine.
+    for a0, a1, f0, f1, zc, col, patch in ((0.69, 1.37, 0.48, 1.0, SHAFT, RUST, (0.8, 0.6, 0.96, 0.78)),
+                                           (0.54, 1.42, 1.04, 1.46, SHAFT + 0.012, STEEL, None),
+                                           (0.42, 1.54, 1.5, 1.96, SHAFT - 0.008, OLIVE, (1.18, 1.62, 1.42, 1.84))):
+        z0, h = casing_(s, a0, f0, a1, f1, zc, col)
         am = (a0 + a1) / 2
         top = z0 + h
         n = max(4, int((f1 - f0) / 0.05))
@@ -770,9 +787,9 @@ def cobbled_turbine(s):
         if patch:
             pa0, pf0, pa1, pf1 = patch
             curved_patch(s, pa0, pf0, pa1, pf1, a0, a1, z0, h, sh(STEEL, 1.12))
-    for a0, a1, f, h in ((0.64, 1.38, 1.02, 0.3), (0.5, 1.46, 1.48, 0.36)):
-        drum(s, a0, f - 0.025, a1, f + 0.025, 0.07, h + 0.02, sh(STEEL, 0.74), axis="f")
-        stud_row(s, [(a, f, drum_top(a, a0, a1, 0.07, h + 0.02)) for a in (a0 + 0.05, a1 - 0.05)], 0.014,
+    for a0, a1, f, zc in ((0.64, 1.38, 1.02, SHAFT + 0.006), (0.5, 1.46, 1.48, SHAFT + 0.002)):
+        z0, h = casing_(s, a0, f - 0.025, a1, f + 0.025, zc, sh(STEEL, 0.74))
+        stud_row(s, [(a, f, drum_top(a, a0, a1, z0, h)) for a in (a0 + 0.05, a1 - 0.05)], 0.014,
                  sh(STEEL, 1.25))
     slab(s, 0.8, 1.96, 1.2, 2.1, 0.07, 0.22, sh(STEEL, 0.82), radius=0.02)
     drum(s, 0.3, 2.04, 1.7, 2.14, 0.07, 0.42, sh(STEEL, 0.95), axis="f")
@@ -792,7 +809,9 @@ def cobbled_turbine(s):
     cable(s, 1.46, 0.34, 0.2, 1.72, 0.62, 0.27, 0.05, 0.035, (70, 70, 72))
     s.layer = "LooseA"
     pipe(s, 0.3, 0.62, 0.3, 1.56, 0.36, 0.06, sh(RUST, 1.1))
-    curved_patch(s, 0.62, 1.58, 0.9, 1.76, 0.42, 1.54, 0.19, 0.22, sh(STEEL, 1.1), thick=0.015, bolts=0.025)
+    ol_h = CASING_K * (1.54 - 0.42)
+    curved_patch(s, 0.62, 1.58, 0.9, 1.76, 0.42, 1.54, SHAFT - 0.008 - ol_h / 2, ol_h, sh(STEEL, 1.1),
+                 thick=0.015, bolts=0.025)
     cable(s, 1.72, 2.32, 0.27, 1.46, 2.36, 0.46, 0.12, 0.04, (66, 64, 62))
     cable(s, 1.84, 2.3, 0.27, 1.8, 1.36, 0.27, 0.16, 0.03, sh(RUST, 0.9))
     s.layer = "LooseB"
