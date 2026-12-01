@@ -640,6 +640,48 @@ def drum_top(a, a0, a1, z0, h):
     return z0 + h / 2 + h / 2 * math.sqrt(t)
 
 
+def curved_patch(s, pa0, pf0, pa1, pf1, da0, da1, z0, h, col, thick=0.018, bolts=0.03):
+    """A plate bent over a lying drum (spanning da0..da1 across, z0..z0+h): it follows the curve
+    across a instead of sitting flat on top, bolted at its corners to the surface."""
+    import bmesh
+    import bpy
+    n = 16
+    bm = bmesh.new()
+    lo, hi = [], []
+    for k in range(n + 1):
+        a = pa0 + (pa1 - pa0) * k / n
+        zt = drum_top(a, da0, da1, z0, h) - 0.002
+        row_lo = [bm.verts.new((a, f, zt)) for f in (pf0, pf1)]
+        row_hi = [bm.verts.new((a, f, zt + thick)) for f in (pf0, pf1)]
+        lo.append(row_lo)
+        hi.append(row_hi)
+    for k in range(n):
+        bm.faces.new((hi[k][0], hi[k + 1][0], hi[k + 1][1], hi[k][1]))       # top
+        bm.faces.new((lo[k][1], lo[k + 1][1], lo[k + 1][0], lo[k][0]))       # underside
+        bm.faces.new((lo[k][0], lo[k + 1][0], hi[k + 1][0], hi[k][0]))       # front edge
+        bm.faces.new((hi[k][1], hi[k + 1][1], lo[k + 1][1], lo[k][1]))       # back edge
+    for k in (0, n):
+        bm.faces.new((lo[k][0], hi[k][0], hi[k][1], lo[k][1]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new("patch")
+    bm.to_mesh(mesh)
+    bm.free()
+    ob = bpy.data.objects.new("patch", mesh)
+    s.sc.collection.objects.link(ob)
+    bpy.context.view_layer.objects.active = ob
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    ob.select_set(True)
+    s.part = ("patch", pa0, pf0)
+    s._place(ob, s.mat(col), 0.004)
+    for a in (pa0 + bolts, pa1 - bolts):
+        zt = drum_top(a, da0, da1, z0, h) + thick
+        for f in (pf0 + bolts, pf1 - bolts):
+            s.cyl(a, f, 0.011, zt - 0.004, 0.01, s.mat(sh(col, 1.18)), bevel=0.003, verts=6)
+    s.part = None
+    return ob
+
+
 def stud_row(s, pts_z, r, col):
     s.part = ("studs", pts_z[0])
     for a, f, z in pts_z:
@@ -727,10 +769,7 @@ def cobbled_turbine(s):
                   s.mat(sh(col, 1.4)), bevel=0)
         if patch:
             pa0, pf0, pa1, pf1 = patch
-            zt = min(drum_top(pa0, a0, a1, z0, h), drum_top(pa1, a0, a1, z0, h))
-            slab(s, pa0, pf0, pa1, pf1, zt - 0.01, 0.022, sh(STEEL, 1.12), radius=0.006)
-            dots(s, [(a, f) for a in (pa0 + 0.03, pa1 - 0.03) for f in (pf0 + 0.03, pf1 - 0.03)], zt + 0.012,
-                 0.01, sh(STEEL, 1.3), h=0.006, verts=6)
+            curved_patch(s, pa0, pf0, pa1, pf1, a0, a1, z0, h, sh(STEEL, 1.12))
     for a0, a1, f, h in ((0.64, 1.38, 1.02, 0.3), (0.5, 1.46, 1.48, 0.36)):
         drum(s, a0, f - 0.025, a1, f + 0.025, 0.07, h + 0.02, sh(STEEL, 0.74), axis="f")
         stud_row(s, [(a, f, drum_top(a, a0, a1, 0.07, h + 0.02)) for a in (a0 + 0.05, a1 - 0.05)], 0.014,
@@ -753,7 +792,7 @@ def cobbled_turbine(s):
     cable(s, 1.46, 0.34, 0.2, 1.72, 0.62, 0.27, 0.05, 0.035, (70, 70, 72))
     s.layer = "LooseA"
     pipe(s, 0.3, 0.62, 0.3, 1.56, 0.36, 0.06, sh(RUST, 1.1))
-    loose_patch(s, 0.62, 1.58, 0.9, 1.76, 0.42)
+    curved_patch(s, 0.62, 1.58, 0.9, 1.76, 0.42, 1.54, 0.19, 0.22, sh(STEEL, 1.1), thick=0.015, bolts=0.025)
     cable(s, 1.72, 2.32, 0.27, 1.46, 2.36, 0.46, 0.12, 0.04, (66, 64, 62))
     cable(s, 1.84, 2.3, 0.27, 1.8, 1.36, 0.27, 0.16, 0.03, sh(RUST, 0.9))
     s.layer = "LooseB"
