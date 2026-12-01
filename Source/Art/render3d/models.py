@@ -61,7 +61,7 @@ def cylinder(s, a, f, r, z0, h, col, rings=0, ring_col=None):
     rc = s.mat(ring_col or sh(col, 0.66))
     for k in range(rings):
         z = z0 + h * (k + 1) / (rings + 1)
-        s.cyl(a, f, r * 1.025, z - 0.008, 0.016, rc, bevel=0.004)
+        s.cyl(a, f, r + 0.006, z - 0.007, 0.014, rc, bevel=0.004)
     s.part = None
     return ob
 
@@ -111,7 +111,7 @@ def drum(s, a0, f0, a1, f1, z0, h, col, axis="f", ribs=0):
     out.append(one(lo, hi, 1.0, col))
     for k in range(1, ribs + 1):
         t = lo + (hi - lo) * k / (ribs + 1)
-        one(t - 0.012, t + 0.012, 1.04, sh(col, 0.78))
+        one(t - 0.01, t + 0.01, 1.015, sh(col, 0.8))
     s.part = None
     return out[0]
 
@@ -292,11 +292,11 @@ def stack(s, a, f, r, z0, h, col, rings=2):
     return ob
 
 
-def flue(s, a, f, r, z0, h, col, rings):
+def flue(s, a, f, r, z0, h, col, rings, bore_depth=None):
     """A sooty flue: banded wall, a soot-black throat."""
     ob = cylinder(s, a, f, r, z0, h, col, rings=rings)
     s.torus(a, f, z0 + h, r * 0.82, r * 0.16, s.mat((44, 42, 40)))
-    bore(s, ob, a, f, r * 0.66, z0 + h + 0.005, h * 0.7, (22, 20, 18))
+    bore(s, ob, a, f, r * 0.66, z0 + h + 0.005, bore_depth or h * 0.7, (22, 20, 18))
     return ob
 
 
@@ -604,11 +604,347 @@ def industrial_gasifier(s):
         groove(s, [tb], 2.23, f - 0.007, 2.69, f + 0.007, 0.31, depth=0.01)
 
 
-# name: (function, width, depth, margin, texture path without _rot)
+# ------------------------------------------------------------------ shared for the rest
+def sector(s, a, f, z, r0, r1, ang0, ang1, h, col):
+    """A flat ring segment standing on z: a hazard band block, a louvre ring."""
+    import bmesh
+    import bpy
+    bm = bmesh.new()
+    n = 6
+    ring = []
+    for r in (r0, r1):
+        ring.append([(a + math.cos(ang0 + (ang1 - ang0) * k / n) * r, f + math.sin(ang0 + (ang1 - ang0) * k / n) * r)
+                     for k in range(n + 1)])
+    pts = ring[1] + list(reversed(ring[0]))
+    bot = [bm.verts.new((x, y, z)) for x, y in pts]
+    top = [bm.verts.new((x, y, z + h)) for x, y in pts]
+    bm.faces.new(list(reversed(bot)))
+    bm.faces.new(top)
+    for k in range(len(pts)):
+        bm.faces.new((bot[k], bot[(k + 1) % len(pts)], top[(k + 1) % len(pts)], top[k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    mesh = bpy.data.meshes.new("sector")
+    bm.to_mesh(mesh)
+    bm.free()
+    ob = bpy.data.objects.new("sector", mesh)
+    s.sc.collection.objects.link(ob)
+    ob.data.materials.append(s.mat(col))
+    s._bake(ob)
+    return ob
+
+
+def drum_top(a, a0, a1, z0, h):
+    """Height of a lying drum's top surface at `a` (the drum spans a0..a1 across, z0..z0+h)."""
+    c, r = (a0 + a1) / 2, (a1 - a0) / 2
+    t = max(0.0, 1 - ((a - c) / r) ** 2)
+    return z0 + h / 2 + h / 2 * math.sqrt(t)
+
+
+def stud_row(s, pts_z, r, col):
+    s.part = ("studs", pts_z[0])
+    for a, f, z in pts_z:
+        s.cyl(a, f, r, z - 0.004, 0.014, s.mat(col), bevel=0.004, verts=8)
+    s.part = None
+
+
+# ------------------------------------------------------------------ steam turbine (2x3)
+def steam_turbine(s):
+    """A steam turbine set along the machine: steam chest and stop valve at the front (the hot-water
+    inlet and the chest's ring the only orange), a rotor casing stepping wider from the high to the
+    low pressure end with bolted flange rings and a split line, bearing pedestals, a coupling, the
+    ribbed generator and exciter, a lube oil tank and line, a terminal box. The animation frames
+    (governor, coupling, blade hatch) are still drawn over it by draw_sprites.turbine_motion."""
+    steel, casing, gen = (132, 132, 130), (140, 138, 134), (120, 126, 132)
+    platform(s, sh(steel, 0.6), chamfer=0.24)
+    gr = slab(s, 0.24, 0.08, 1.76, 0.26, 0.07, 0.015, sh(steel, 0.72), radius=0.005)
+    for k in range(12):
+        a = 0.3 + k * 0.12
+        groove(s, [gr], a - 0.025, 0.1, a + 0.025, 0.24, 0.085, depth=0.02)
+    pipe(s, 0.38, 0.1, 0.38, 0.54, 0.07, 0.11, HOT)
+    cylinder(s, 0.38, 0.74, 0.2, 0.07, 0.36, sh(steel, 1.05), rings=2)
+    s.torus(0.38, 0.74, 0.437, 0.148, 0.014, s.mat(HOT))
+    s.cyl(0.38, 0.74, 0.06, 0.43, 0.03, s.mat(sh(steel, 0.85)), bevel=0.008)
+    pipe(s, 0.58, 0.74, 0.68, 0.74, 0.28, 0.08, sh(steel, 0.95))
+    slab(s, 0.8, 0.3, 1.2, 0.48, 0.07, 0.2, sh(steel, 0.9), radius=0.03)
+    slab(s, 0.34, 1.54, 1.66, 1.98, 0.07, 0.16, sh(steel, 0.8), radius=0.03, chamfer=0.06)
+    for a0, a1, f0, f1, h in ((0.66, 1.34, 0.48, 1.0, 0.26), (0.56, 1.44, 1.04, 1.46, 0.3), (0.44, 1.56, 1.5, 1.96, 0.36)):
+        z0, hh = (0.07, h) if h < 0.36 else (0.23, 0.22)
+        drum(s, a0, f0, a1, f1, z0, hh, casing, axis="f")
+        top = z0 + hh
+        line(s, 1.0, f0 + 0.04, 1.0, f1 - 0.04, top - 0.002, 0.016, sh(casing, 0.62), h=0.005)
+        n = max(2, int((f1 - f0) / 0.1))
+        stud_row(s, [(1.0 + da, f0 + 0.07 + (f1 - f0 - 0.14) * k / max(1, n - 1), drum_top(1.0 + da, a0, a1, z0, hh))
+                     for k in range(n) for da in (-0.07, 0.07)], 0.014, sh(casing, 1.22))
+    for a0, a1, f, h in ((0.62, 1.38, 1.02, 0.3), (0.52, 1.48, 1.48, 0.36)):
+        drum(s, a0, f - 0.03, a1, f + 0.03, 0.07, h + 0.02, sh(casing, 1.1), axis="f")
+        stud_row(s, [(a, f, drum_top(a, a0, a1, 0.07, h + 0.02)) for a in
+                     (a0 + 0.06 + (a1 - a0 - 0.12) * k / 6 for k in range(7))], 0.013, sh(casing, 1.25))
+    slab(s, 0.8, 1.96, 1.2, 2.12, 0.07, 0.24, sh(steel, 0.9), radius=0.03)
+    drum(s, 0.9, 1.98, 1.1, 2.14, 0.2, 0.1, sh(steel, 1.1), axis="f")
+    drum(s, 0.5, 2.14, 1.5, 2.72, 0.07, 0.38, gen, axis="f", ribs=7)
+    drum(s, 0.72, 2.72, 1.28, 2.9, 0.07, 0.26, sh(gen, 0.95), axis="f")
+    cylinder(s, 1.72, 0.56, 0.15, 0.07, 0.3, steel, rings=1)
+    s.cyl(1.72, 0.56, 0.05, 0.37, 0.03, s.mat(sh(steel, 0.8)), bevel=0.008)
+    pipe(s, 1.72, 0.72, 1.72, 2.26, 0.07, 0.06, sh(steel, 0.85))
+    tb = slab(s, 1.6, 2.28, 1.9, 2.7, 0.07, 0.22, sh(steel, 0.92), radius=0.02)
+    for k in range(4):
+        f = 2.28 + 0.42 * (0.25 + 0.17 * k)
+        groove(s, [tb], 1.63, f - 0.007, 1.87, f + 0.007, 0.29, depth=0.01)
+    pipe(s, 0.16, 1.6, 0.16, 2.86, 0.07, 0.08, sh(steel, 0.9))
+
+
+def cobbled_turbine(s):
+    """The low-tech turbine, jerry-rigged: the same anatomy, but each casing stage is a different
+    scrap a little off the line of the last, weld beads and straps hold the joints, timber chocks
+    shim the drums, a salvaged radiator and a spare tank are bolted on the side, gauges are stuck on
+    where there was room, on a patchwork of scrap plates. Loose: a bypass pipe over the top, a cover
+    plate on one bolt, cables, gauges, nuts. The flywheel and belt frames are still 2D overlays."""
+    rnd = random.Random(23)
+    patchwork(s, [(0.1, 0.1, 0.84, 0.44), (1.06, 0.1, 1.9, 0.62), (0.1, 1.2, 0.5, 2.3),
+                  (1.5, 1.7, 1.9, 2.9), (0.3, 2.5, 1.2, 2.9), (0.6, 0.5, 1.4, 1.1)], chamfer=0.2)
+    pipe(s, 0.38, 0.1, 0.38, 0.56, 0.07, 0.11, HOT)
+    cylinder(s, 0.38, 0.74, 0.2, 0.07, 0.3, sh(RUST, 1.05), rings=3)
+    s.torus(0.38, 0.74, 0.377, 0.144, 0.014, s.mat(HOT))
+    s.cyl(0.38, 0.74, 0.068, 0.37, 0.03, s.mat(sh(RUST, 0.72)), bevel=0.008)
+    pipe(s, 0.58, 0.74, 0.7, 0.74, 0.25, 0.08, sh(STEEL, 0.9))
+    chock(s, 0.76, 0.28, 1.24, 0.36)
+    slab(s, 0.8, 0.32, 1.2, 0.5, 0.1, 0.16, sh(STEEL, 0.82), radius=0.02)
+    slab(s, 0.38, 1.56, 1.62, 1.98, 0.07, 0.12, sh(STEEL, 0.66), radius=0.02)
+    chock(s, 0.5, 1.12, 0.62, 1.4)
+    chock(s, 1.38, 1.12, 1.5, 1.4)
+    for a0, a1, f0, f1, z0, h, col, patch in ((0.69, 1.37, 0.48, 1.0, 0.07, 0.26, RUST, (0.8, 0.6, 0.96, 0.78)),
+                                              (0.54, 1.42, 1.04, 1.46, 0.1, 0.28, STEEL, None),
+                                              (0.42, 1.54, 1.5, 1.96, 0.19, 0.22, OLIVE, (1.18, 1.62, 1.42, 1.84))):
+        drum(s, a0, f0, a1, f1, z0, h, col, axis="f")
+        am = (a0 + a1) / 2
+        top = z0 + h
+        n = max(4, int((f1 - f0) / 0.05))
+        stud_row(s, [(am, f0 + 0.05 + (f1 - f0 - 0.1) * k / (n - 1), top) for k in range(n)], 0.011, sh(col, 1.28))
+        for _ in range(3):
+            a, f = rnd.uniform(am - 0.18, am + 0.18), rnd.uniform(f0 + 0.06, f1 - 0.14)
+            zt = drum_top(a, a0, a1, z0, h)
+            s.box(a - 0.006, f, a + 0.006, f + rnd.uniform(0.03, 0.07), zt - 0.004, zt + 0.003,
+                  s.mat(sh(col, 1.4)), bevel=0)
+        if patch:
+            pa0, pf0, pa1, pf1 = patch
+            zt = min(drum_top(pa0, a0, a1, z0, h), drum_top(pa1, a0, a1, z0, h))
+            slab(s, pa0, pf0, pa1, pf1, zt - 0.01, 0.022, sh(STEEL, 1.12), radius=0.006)
+            dots(s, [(a, f) for a in (pa0 + 0.03, pa1 - 0.03) for f in (pf0 + 0.03, pf1 - 0.03)], zt + 0.012,
+                 0.01, sh(STEEL, 1.3), h=0.006, verts=6)
+    for a0, a1, f, h in ((0.64, 1.38, 1.02, 0.3), (0.5, 1.46, 1.48, 0.36)):
+        drum(s, a0, f - 0.025, a1, f + 0.025, 0.07, h + 0.02, sh(STEEL, 0.74), axis="f")
+        stud_row(s, [(a, f, drum_top(a, a0, a1, 0.07, h + 0.02)) for a in (a0 + 0.05, a1 - 0.05)], 0.014,
+                 sh(STEEL, 1.25))
+    slab(s, 0.8, 1.96, 1.2, 2.1, 0.07, 0.22, sh(STEEL, 0.82), radius=0.02)
+    drum(s, 0.3, 2.04, 1.7, 2.14, 0.07, 0.42, sh(STEEL, 0.95), axis="f")
+    chock(s, 0.44, 2.22, 1.56, 2.3)
+    chock(s, 0.44, 2.6, 1.56, 2.68)
+    drum(s, 0.5, 2.18, 1.5, 2.72, 0.12, 0.34, sh(OLIVE, 1.05), axis="f", ribs=6)
+    drum(s, 0.76, 2.72, 1.28, 2.88, 0.07, 0.22, sh(RUST, 0.9), axis="f")
+    radiator(s, 1.62, 0.66, 1.92, 1.36, sh(STEEL, 0.9))
+    cylinder(s, 1.77, 1.62, 0.13, 0.07, 0.28, sh(OLIVE, 0.95), rings=1)
+    jb = slab(s, 1.62, 2.3, 1.9, 2.66, 0.07, 0.2, sh(OLIVE, 0.9), radius=0.02)
+    line(s, 1.65, 2.48, 1.87, 2.48, 0.27, 0.012, sh(OLIVE, 0.7), h=0.004)
+    pipe(s, 0.14, 0.9, 0.14, 2.86, 0.07, 0.085, (104, 116, 120))
+    tape(s, 0.14, 1.9, 2.0, 0.1125, 0.0425)
+    tape(s, 0.14, 1.2, 1.27, 0.1125, 0.0425)
+    battery(s, 1.3, 0.12, 1.62, 0.34)
+    bucket(s, 0.34, 2.76)
+    cable(s, 1.46, 0.34, 0.2, 1.72, 0.62, 0.27, 0.05, 0.035, (70, 70, 72))
+    s.layer = "LooseA"
+    pipe(s, 0.3, 0.62, 0.3, 1.56, 0.36, 0.06, sh(RUST, 1.1))
+    loose_patch(s, 0.62, 1.58, 0.9, 1.76, 0.42)
+    cable(s, 1.72, 2.32, 0.27, 1.46, 2.36, 0.46, 0.12, 0.04, (66, 64, 62))
+    cable(s, 1.84, 2.3, 0.27, 1.8, 1.36, 0.27, 0.16, 0.03, sh(RUST, 0.9))
+    s.layer = "LooseB"
+    gauge(s, 0.18, 0.58, 0.14)
+    gauge(s, 1.76, 2.2, 0.1)
+    gauge(s, 1.1, 0.24, 0.1)
+    cable(s, 1.62, 0.24, 0.2, 1.24, 0.42, 0.26, 0.06, 0.03, (80, 76, 72))
+    nuts(s, [(0.6, 2.9), (0.72, 2.84), (1.5, 1.2), (0.26, 0.4)])
+    s.layer = None
+
+
+# ------------------------------------------------------------------ fuel hopper (1x1)
+def fuel_hopper(s):
+    """A steel box round a funnel that drops to a throat set toward its spout, the spout on the
+    edge it faces: point it at a stove's intake. Bolts in the corners, a rust patch on the back."""
+    slab(s, 0.36, 0.02, 0.64, 0.2, 0.0, 0.14, sh(STEEL, 0.85), radius=0.02)
+    s.box(0.42, 0.0, 0.58, 0.08, 0.03, 0.1, s.mat((30, 30, 30)), bevel=0.005)
+    bx = slab(s, 0.08, 0.14, 0.92, 0.92, 0.0, 0.24, STEEL, radius=0.015, chamfer=0.1)
+    # The funnel: stepped rings sinking toward a throat set toward the spout.
+    s.cut([bx], 0.14, 0.2, 0.86, 0.86, 0.02, 0.4)
+    rects = []
+    for k in range(6):
+        t = k / 6
+        rects.append((0.14 + (0.43 - 0.14) * t, 0.2 + (0.29 - 0.2) * t, 0.86 - (0.86 - 0.57) * t,
+                      0.86 - (0.86 - 0.43) * t))
+    for k in range(5):
+        o, n = rects[k], rects[k + 1]
+        z = 0.2 - 0.03 * k
+        col = s.mat(sh(STEEL, 0.9 - 0.08 * k))
+        s.part = ("funnel", k)
+        for (a0, f0, a1, f1) in ((o[0], o[1], o[2], n[1]), (o[0], n[3], o[2], o[3]), (o[0], n[1], n[0], n[3]),
+                                 (n[2], n[1], o[2], n[3])):
+            s.box(a0, f0, a1, f1, 0.02, z, col, bevel=0.004)
+        s.part = None
+    s.box(rects[5][0], rects[5][1], rects[5][2], rects[5][3], 0.02, 0.05, s.mat((30, 30, 30)), bevel=0)
+    dots(s, [(0.12, 0.18), (0.88, 0.18), (0.12, 0.88), (0.88, 0.88)], 0.24, 0.02, sh(STEEL, 1.2), verts=6)
+    slab(s, 0.5, 0.86, 0.8, 0.92, 0.24, 0.008, RUST, radius=0.003)
+
+
+# ------------------------------------------------------------------ valve, radiators, tanks
+def hot_water_valve(s):
+    """A flange block across the line with an orange handwheel on top."""
+    pipe(s, 0.0, 0.5, 1.0, 0.5, 0.0, 0.2, (104, 100, 96), flanges=False)
+    slab(s, 0.26, 0.28, 0.74, 0.72, 0.0, 0.2, (140, 136, 130), radius=0.03, chamfer=0.06)
+    dots(s, [(0.32, 0.34), (0.68, 0.34), (0.32, 0.66), (0.68, 0.66)], 0.2, 0.018, (170, 166, 160), verts=6)
+    s.cyl(0.5, 0.5, 0.04, 0.2, 0.1, s.mat((120, 116, 110)), bevel=0.008)
+    s.part = ("wheel",)
+    s.torus(0.5, 0.5, 0.3, 0.18, 0.018, s.mat(HOT))
+    for ang in (0, 60, 120):
+        dx, dy = math.cos(math.radians(ang)) * 0.18, math.sin(math.radians(ang)) * 0.18
+        s.pipe(0.5 - dx, 0.5 - dy, 0.5 + dx, 0.5 + dy, 0.3, 0.012, s.mat(HOT))
+    s.cyl(0.5, 0.5, 0.045, 0.29, 0.03, s.mat((170, 166, 160)), bevel=0.008)
+    s.part = None
+
+
+def hot_water_radiator(s):
+    """A cast-iron column radiator: seven identical columns on a top rail, a bleed valve, the
+    hot-water inlet stub the only orange."""
+    iron = (118, 116, 112)
+    pipe(s, 0.08, 0.5, 0.22, 0.5, 0.0, 0.1, HOT)
+    for k in range(7):
+        a0 = 0.2 + k * 0.092
+        slab(s, a0, 0.3, a0 + 0.078, 0.7, 0.0, 0.34, iron, radius=0.035)
+    slab(s, 0.2, 0.62, 0.84, 0.7, 0.32, 0.04, sh(iron, 1.08), radius=0.01)
+    slab(s, 0.2, 0.3, 0.84, 0.38, 0.0, 0.06, sh(iron, 0.92), radius=0.01)
+    s.cyl(0.86, 0.66, 0.02, 0.3, 0.07, s.mat((170, 164, 150)), bevel=0.005, verts=12)
+
+
+def cobbled_radiator(s):
+    """A serpentine of three salvaged pipe runs of three different scraps, joined by crude elbow
+    blocks at alternate ends, lashed with wire, one joint taped, on timber chocks over a
+    rust-stained plate. The hot-water inlet the only orange."""
+    slab(s, 0.12, 0.14, 0.88, 0.86, 0.0, 0.02, sh(RUST, 0.62), radius=0.01)
+    chock(s, 0.14, 0.2, 0.86, 0.28)
+    chock(s, 0.14, 0.72, 0.86, 0.8)
+    for a, col in ((0.32, (104, 116, 120)), (0.5, sh(RUST, 1.05)), (0.68, sh(STEEL, 0.95))):
+        pipe(s, a, 0.2, a, 0.8, 0.16, 0.13, col)
+    slab(s, 0.26, 0.74, 0.56, 0.86, 0.16, 0.12, sh(STEEL, 0.8), radius=0.02)
+    slab(s, 0.44, 0.14, 0.74, 0.26, 0.16, 0.12, sh(STEEL, 0.8), radius=0.02)
+    for f in (0.4, 0.62):
+        s.pipe(0.24, f, 0.76, f, 0.295, 0.006, s.mat((150, 144, 130)))
+    tape(s, 0.68, 0.46, 0.54, 0.225, 0.065)
+    pipe(s, 0.08, 0.8, 0.26, 0.8, 0.14, 0.1, HOT)
+
+
+def heat_accumulator(s):
+    """The Overpressure Tank: a big lagged tank on a skid - lagging bands, a bolted manway and a
+    relief valve on the cap, a gauge, the hot-water inlet the only orange."""
+    platform(s, sh(STEEL, 0.62), chamfer=0.22)
+    pipe(s, 0.12, 0.3, 0.12, 1.0, 0.07, 0.1, HOT)
+    pipe(s, 0.12, 1.0, 0.4, 1.0, 0.07, 0.1, HOT)
+    cylinder(s, 1.02, 0.98, 0.78, 0.07, 0.62, (150, 146, 138), rings=5)
+    s.dome(1.02, 0.98, 0.69, 0.76, 0.06, s.mat((156, 152, 144)))
+    s.cyl(1.02, 1.04, 0.26, 0.73, 0.04, s.mat(sh(STEEL, 0.92)), bevel=0.01)
+    dots(s, [(1.02 + math.cos(k * math.pi / 5) * 0.21, 1.04 + math.sin(k * math.pi / 5) * 0.21) for k in range(10)],
+         0.77, 0.014, sh(STEEL, 1.25), h=0.012, verts=6)
+    cylinder(s, 1.45, 1.33, 0.05, 0.72, 0.1, sh(STEEL, 0.8))
+    gauge(s, 1.72, 0.3, 0.07)
+
+
+def exhaust_tank(s):
+    """The exhaust expansion tank: the Overpressure Tank's round form in sooty steel, a hazard ring
+    of yellow and black round a dark relief valve on its cap, a soot-black inlet, a gauge."""
+    platform(s, sh(STEEL, 0.55), chamfer=0.22)
+    soot = (62, 60, 58)
+    pipe(s, 0.12, 0.3, 0.12, 1.0, 0.07, 0.1, soot)
+    pipe(s, 0.12, 1.0, 0.4, 1.0, 0.07, 0.1, soot)
+    cylinder(s, 1.02, 0.98, 0.78, 0.07, 0.62, (106, 102, 96), rings=3, ring_col=(70, 66, 62))
+    s.dome(1.02, 0.98, 0.69, 0.76, 0.05, s.mat((112, 108, 102)))
+    s.part = ("hazard",)
+    for k in range(16):
+        a0 = k * 2 * math.pi / 16
+        sector(s, 1.02, 0.98, 0.735, 0.46, 0.6, a0, a0 + 2 * math.pi / 16, 0.012,
+               (214, 176, 52) if k % 2 == 0 else (40, 38, 36))
+    s.part = None
+    s.cyl(1.02, 0.98, 0.42, 0.735, 0.012, s.mat((108, 104, 98)), bevel=0.004)
+    s.cyl(1.02, 0.98, 0.07, 0.74, 0.06, s.mat((46, 44, 42)), bevel=0.01)
+    gauge(s, 1.72, 0.3, 0.07)
+
+
+# ------------------------------------------------------------------ vents and ports
+def steam_vent(s):
+    """Hung on a wall (the wall on the front edge, f 0): a bolted backing plate, a steel box
+    standing off it with louvres cut across its top."""
+    body = (122, 122, 120)
+    slab(s, 0.06, 0.0, 0.94, 0.12, 0.0, 0.55, sh(body, 0.88), radius=0.02)
+    dots(s, [(0.14, 0.05), (0.86, 0.05)], 0.55, 0.02, sh(body, 1.2), verts=6)
+    bx = slab(s, 0.2, 0.1, 0.8, 0.66, 0.1, 0.34, body, radius=0.03, chamfer=0.04)
+    for k in range(4):
+        f0 = 0.2 + k * 0.1
+        groove(s, [bx], 0.26, f0, 0.74, f0 + 0.05, 0.44, depth=0.04)
+        s.box(0.26, f0 + 0.04, 0.74, f0 + 0.066, 0.42, 0.445, s.mat(sh(body, 1.2)), bevel=0.003)
+    # The hot-water line comes up the wall into the box, out of sight behind the plate.
+
+
+def steam_vent_ground(s):
+    """A standpipe steam vent: the hot-water line turned up out of the ground, a banded riser and
+    a louvred mushroom cap."""
+    slab(s, 0.14, 0.14, 0.86, 0.86, 0.0, 0.05, sh(DECK, 0.95), radius=0.01, chamfer=0.12)
+    pipe(s, 0.5, 0.86, 0.5, 1.0, 0.0, 0.12, HOT)
+    cylinder(s, 0.5, 0.52, 0.16, 0.05, 0.45, STEEL, rings=2)
+    s.part = ("ventcap",)
+    s.cyl(0.5, 0.52, 0.36, 0.5, 0.04, s.mat(sh(STEEL, 1.05)), bevel=0.01)
+    for k, (r, z) in enumerate(((0.33, 0.54), (0.25, 0.57), (0.17, 0.6))):
+        s.cyl(0.5, 0.52, r, z, 0.03, s.mat(sh(STEEL, 1.1 - 0.06 * k)), bevel=0.008)
+        s.cyl(0.5, 0.52, r + 0.012, z - 0.004, 0.006, s.mat((46, 46, 46)), bevel=0)
+    s.cyl(0.5, 0.52, 0.07, 0.63, 0.02, s.mat(sh(STEEL, 1.3)), bevel=0.006)
+    s.part = None
+
+
+def exhaust_port(s):
+    """A squat banded stack on a base plate, like the flues on the burners, with a soot-black mouth
+    the flue coming in at the back."""
+    slab(s, 0.1, 0.1, 0.9, 0.9, 0.0, 0.06, sh(DECK, 0.9), radius=0.01, chamfer=0.12)
+    pipe(s, 0.5, 0.9, 0.5, 1.0, 0.02, 0.12, (88, 85, 82))
+    flue(s, 0.5, 0.56, 0.26, 0.06, 0.62, STEEL, rings=3, bore_depth=0.08)
+
+
+def exhaust_port_wall(s):
+    """Hung on a wall (the wall on the front edge, f 0): a bolted backing plate, a squat duct
+    standing off it sooted on top, and a soot-black hooded mouth blowing away from the wall."""
+    plate, duct = (104, 102, 100), (118, 116, 112)
+    slab(s, 0.06, 0.0, 0.94, 0.12, 0.0, 0.55, plate, radius=0.02)
+    dots(s, [(0.14, 0.05), (0.86, 0.05)], 0.55, 0.02, sh(plate, 1.25), verts=6)
+    du = slab(s, 0.24, 0.1, 0.76, 0.62, 0.12, 0.34, duct, radius=0.04, chamfer=0.03)
+    slab(s, 0.3, 0.2, 0.7, 0.4, 0.46, 0.003, sh(duct, 0.8), radius=0.0)
+    # The mouth: a soot-black opening in the duct's far end, under a hood.
+    s.cut([du], 0.3, 0.42, 0.7, 0.66, 0.22, 0.6)
+    s.box(0.3, 0.42, 0.7, 0.62, 0.22, 0.23, s.mat((22, 21, 20)), bevel=0)
+    slab(s, 0.22, 0.52, 0.78, 0.7, 0.5, 0.035, sh(duct, 1.1), radius=0.015)
+    dots(s, [(0.26, 0.6), (0.74, 0.6)], 0.535, 0.016, sh(duct, 1.3), verts=6)
+
+
+# name: (function, width, depth, margin, texture path without _rot, single)
+# single: one view (Graphic_Single), written as <texture>.png.
 MODELS = {
     "gasifier": (gasifier, 2, 2, 0.5, "Things/Building/Power/STB_TrashbrickGasifier"),
     "cobbled_stove": (cobbled_stove, 2, 2, 0.5, "Things/Building/Power/STB_CobbledPelletStove"),
     "large_cobbled_stove": (large_cobbled_stove, 3, 4, 0.5, "Things/Building/Power/STB_LargeCobbledStove"),
     "large_gasifier": (large_gasifier, 3, 4, 0.5, "Things/Building/Power/STB_LargeGasifier"),
     "industrial_gasifier": (industrial_gasifier, 3, 6, 0.5, "Things/Building/Power/STB_IndustrialGasifier"),
+    "steam_turbine": (steam_turbine, 2, 3, 0.5, "Things/Building/Power/STB_SteamTurbine"),
+    "cobbled_turbine": (cobbled_turbine, 2, 3, 0.5, "Things/Building/Power/STB_CobbledTurbine"),
+    "fuel_hopper": (fuel_hopper, 1, 1, 0.25, "Things/Building/Power/STB_FuelHopper"),
+    "steam_vent": (steam_vent, 1, 1, 0.15, "Things/Building/Power/STB_SteamVent"),
+    "exhaust_port_wall": (exhaust_port_wall, 1, 1, 0.15, "Things/Building/Power/STB_ExhaustPortWall"),
+    "hot_water_valve": (hot_water_valve, 1, 1, 0.25, "Things/Building/Linked/STB_HotWaterValve", True),
+    "hot_water_radiator": (hot_water_radiator, 1, 1, 0.25, "Things/Building/Power/STB_HotWaterRadiator", True),
+    "cobbled_radiator": (cobbled_radiator, 1, 1, 0.25, "Things/Building/Power/STB_CobbledRadiator", True),
+    "heat_accumulator": (heat_accumulator, 2, 2, 0.5, "Things/Building/Power/STB_HeatAccumulator", True),
+    "exhaust_tank": (exhaust_tank, 2, 2, 0.5, "Things/Building/Power/STB_ExhaustTank", True),
+    "steam_vent_ground": (steam_vent_ground, 1, 1, 0.25, "Things/Building/Power/STB_SteamVentGround", True),
+    "exhaust_port": (exhaust_port, 1, 1, 0.25, "Things/Building/Power/STB_ExhaustPort", True),
 }

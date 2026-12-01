@@ -191,7 +191,7 @@ is what brought it into range.
 | `compose.py` | a building plus its loose-part layers, optionally shaken |
 
 ## 3D renders (render3d/)
-The burners are modelled in Blender and rendered by `render3d/render.py` (Python 3.11 with
+Every building is modelled in Blender and rendered by `render3d/render.py` (Python 3.11 with
 `pip install bpy`): `python3 Source/Art/render3d/render.py all`, then `verify_art.py`.
 
 - `stb3d.py` sets up the scene: the 2D art's projection (machine rotated per view, then sheared so
@@ -203,9 +203,10 @@ The burners are modelled in Blender and rendered by `render3d/render.py` (Python
   separate parts meet, and glow halos - parts added while `s.glow` is set bleed their colour over
   their surroundings, as the 2D art's `glow` did. No baked shadow: RimWorld draws building shadows.
 - `models.py` has one function per building, built from the original 2D layout in
-  `draw_sprites.py` (its burner functions are kept for reference): same coordinates, heights and colours,
+  `draw_sprites.py` (its building functions are kept for reference): same coordinates, heights and colours,
   with helpers that take the 2D art's arguments (`slab`, `cylinder`, `drum`, `pipe`, `cable`).
   Parts added under `s.layer = "LooseA"` render as that CompLooseParts layer; pieces under
   `s.part = ...` count as one part (no seams between them).
 - Style: the owner's 2D art first, then core RimWorld and VFE Factory - chunky forms, matte
   painted metal, warm greys, few large details.
+- One-view buildings (Graphic_Single) are marked `single` in MODELS and written as `<texture>.png`.

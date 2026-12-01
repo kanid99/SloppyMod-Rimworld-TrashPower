@@ -1515,24 +1515,13 @@ def turbine_motion(rot):
 
 
 if __name__ == "__main__":
-    # The burners are rendered in 3D now (Source/Art/render3d: render.py). Their 2D functions stay
-    # for reference but no longer write the textures.
+    # The buildings are rendered in 3D now (Source/Art/render3d: render.py). Their 2D functions stay
+    # for reference but no longer write the textures. Still drawn here: the turbines' animation
+    # frames (overlays matching the 3D bodies), the pipe atlases, the fan, the fire glow, pellets.
     for r in ROTS:
-        fuel_hopper(r)
-        steam_vent(r)
-        exhaust_port_wall(r)
-        steam_turbine(r)
-        cobbled_turbine(r)
         turbine_motion(r)
     hot_water_pipe()
     exhaust_pipe()
-    exhaust_port()
-    steam_vent_ground()
-    hot_water_valve()
-    hot_water_radiator()
-    cobbled_radiator()
-    heat_accumulator()
-    exhaust_tank()
     fire_glow()
     turbine_rotor()
     pellets()
