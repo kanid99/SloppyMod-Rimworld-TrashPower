@@ -196,12 +196,16 @@ The burners are modelled in Blender and rendered by `render3d/render.py` (Python
 
 - `stb3d.py` sets up the scene: the 2D art's projection (machine rotated per view, then sheared so
   height leans up the screen by LIFT, baked into the meshes), a fixed sun from the top of the
-  screen, matte materials, an unlit intake green, and the inking - a heavy black silhouette outline
-  (OUTLINE_CELLS) and dark seams where separate parts meet, from a one-sample object-ID render.
-  No baked shadow: RimWorld draws building shadows itself.
-- `models.py` has one function per building, in machine coordinates. Rule: a low front deck with
-  the intake, and the tall masses further back, or they lean over the intake in the north view.
+  screen, matte painted materials with a faint grime mottle and dirt in the corners, unlit
+  emissive parts (intake green, screens, lamps, the fire's coals), point lights for the fire, and
+  boolean cuts (`s.cut`) for pits, slots and panel joints. Then the inking, from a one-sample
+  object-ID render: the 2D art's thin dark silhouette outline (OUTLINE_CELLS), a darker tone where
+  separate parts meet, and glow halos - parts added while `s.glow` is set bleed their colour over
+  their surroundings, as the 2D art's `glow` did. No baked shadow: RimWorld draws building shadows.
+- `models.py` has one function per building, built from the original 2D layout in
+  `draw_sprites.py` (its burner functions are kept for reference): same coordinates, heights and colours,
+  with helpers that take the 2D art's arguments (`slab`, `cylinder`, `drum`, `pipe`, `cable`).
   Parts added under `s.layer = "LooseA"` render as that CompLooseParts layer; pieces under
   `s.part = ...` count as one part (no seams between them).
-- Style reference: core RimWorld (heavy outline about a tenth of a cell, chunky forms, few large
-  details) and VFE Factory (outline about a twentieth of a cell, warm greys, dark seams).
+- Style: the owner's 2D art first, then core RimWorld and VFE Factory - chunky forms, matte
+  painted metal, warm greys, few large details.

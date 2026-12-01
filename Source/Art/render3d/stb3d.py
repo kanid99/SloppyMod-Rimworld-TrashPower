@@ -26,10 +26,12 @@ from mathutils import Matrix
 CELL = 192
 LIFT = 0.55
 INTAKE_GREEN = (91, 175, 94)
-OUTLINE_CELLS = 0.075          # core RimWorld ~0.1 of a cell, VFE ~0.047
-SEAM_CELLS = 3 / 192           # inner part lines
-OUTLINE = (0, 0, 0)
-SEAM = (48, 48, 48)   # must match draw_sprites.INTAKE_GREEN and CompHopperFeed.IntakeColor
+OUTLINE_CELLS = 5 / 192        # the 2D art's silhouette line, which the owner's art set
+LOOSE_OUTLINE_CELLS = 4 / 192  # loose parts, as save_loose drew them
+SEAM_CELLS = 2 / 192           # inner part lines: a darker tone of the part, not a black line
+SEAM_TONE = 0.62
+OUTLINE = (24, 22, 20)
+FIRE_HOT, FIRE_DEEP = (255, 200, 110), (214, 92, 36)   # must match draw_sprites.INTAKE_GREEN and CompHopperFeed.IntakeColor
 
 
 def lin(c):
@@ -70,6 +72,12 @@ class Scene:
         # a cap, a gauge's dial on its stalk).
         self.part = None
         self._parts = {}
+        # Glow halos, as the 2D art's c.glow: objects added while `glow` is (colour, reach in
+        # cells, strength) bleed that colour over their surroundings after the render.
+        self.glow = None
+        self._glows = {}
+        # Booleans waiting to be applied: (target, cutter).
+        self._cuts = []
 
         # The view: rotate the machine onto the canvas (as stb_draw.View.pt), then shear height up.
         W, D, M = width, depth, margin
@@ -120,6 +128,35 @@ class Scene:
         else:
             b = nt.nodes["Principled BSDF"]
             b.inputs["Base Color"].default_value = lin(rgb)
+            # Painted, used metal: a faint mottle of grime, and dirt gathered in the corners
+            # (ambient occlusion), the way the 2D art darkened crevices and scuffed its tops.
+            tc = nt.nodes.new("ShaderNodeTexCoord")
+            nz = nt.nodes.new("ShaderNodeTexNoise")
+            nz.inputs["Scale"].default_value = 7.0
+            nz.inputs["Detail"].default_value = 6.0
+            nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+            ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+            ao.inputs["Distance"].default_value = 0.08
+            ao.inputs["Color"].default_value = lin(rgb)
+            grime = nt.nodes.new("ShaderNodeMapRange")
+            grime.inputs["From Min"].default_value = 0.3
+            grime.inputs["From Max"].default_value = 0.7
+            grime.inputs["To Min"].default_value = 0.95
+            grime.inputs["To Max"].default_value = 1.04
+            nt.links.new(nz.outputs["Fac"], grime.inputs["Value"])
+            dirt = nt.nodes.new("ShaderNodeMapRange")
+            dirt.inputs["To Min"].default_value = 0.55
+            dirt.inputs["To Max"].default_value = 1.0
+            nt.links.new(ao.outputs["AO"], dirt.inputs["Value"])
+            m1 = nt.nodes.new("ShaderNodeMath")
+            m1.operation = "MULTIPLY"
+            nt.links.new(grime.outputs[0], m1.inputs[0])
+            nt.links.new(dirt.outputs[0], m1.inputs[1])
+            mix = nt.nodes.new("ShaderNodeVectorMath")
+            mix.operation = "SCALE"
+            mix.inputs[0].default_value = lin(rgb)[:3]
+            nt.links.new(m1.outputs[0], mix.inputs["Scale"])
+            nt.links.new(mix.outputs[0], b.inputs["Base Color"])
             b.inputs["Roughness"].default_value = rough
             # Matte and painted, as VFE's machines are: barely any shine, metal or not.
             b.inputs["Metallic"].default_value = min(metal, 0.15)
@@ -128,6 +165,74 @@ class Scene:
                 b.inputs["Specular IOR Level"].default_value = 0.15
         self.mats[key] = m
         return m
+
+    def fire_mat(self, hot=FIRE_HOT, deep=FIRE_DEEP):
+        """Burning coals: unlit, a ramp from hot at the top of the screen to deep at the bottom as
+        the 2D fire window had, broken up by a coarse noise so it reads as a bed of embers."""
+        key = ("fire", hot, deep)
+        if key in self.mats:
+            return self.mats[key]
+        m = bpy.data.materials.new("fire")
+        m.use_nodes = True
+        nt = m.node_tree
+        for n in list(nt.nodes):
+            nt.nodes.remove(n)
+        tc = nt.nodes.new("ShaderNodeTexCoord")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(tc.outputs["Generated"], sep.inputs[0])
+        nz = nt.nodes.new("ShaderNodeTexVoronoi")
+        nz.inputs["Scale"].default_value = 28.0
+        nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+        add = nt.nodes.new("ShaderNodeMath")
+        add.operation = "MULTIPLY_ADD"
+        nt.links.new(nz.outputs["Distance"], add.inputs[0])
+        add.inputs[1].default_value = 0.35
+        nt.links.new(sep.outputs["Y"], add.inputs[2])
+        ramp = nt.nodes.new("ShaderNodeValToRGB")
+        cr = ramp.color_ramp
+        cr.elements[0].position = 0.0
+        cr.elements[0].color = lin(tuple(int(v * 0.55) for v in deep))
+        cr.elements[1].position = 1.0
+        cr.elements[1].color = lin(hot)
+        mid = cr.elements.new(0.3)
+        mid.color = lin(deep)
+        nt.links.new(add.outputs[0], ramp.inputs[0])
+        e = nt.nodes.new("ShaderNodeEmission")
+        e.inputs[1].default_value = 1.0
+        nt.links.new(ramp.outputs[0], e.inputs[0])
+        o = nt.nodes.new("ShaderNodeOutputMaterial")
+        nt.links.new(e.outputs[0], o.inputs[0])
+        self.mats[key] = m
+        return m
+
+    def light(self, a, f, z, rgb, watts, radius=0.05):
+        """A point light in machine space - the fire lighting its own grate and pit."""
+        ld = bpy.data.lights.new("lamp", "POINT")
+        ld.energy = watts
+        ld.color = lin(rgb)[:3]
+        ld.shadow_soft_size = radius
+        ob = bpy.data.objects.new("lamp", ld)
+        self.sc.collection.objects.link(ob)
+        ob.location = (self.view @ Matrix.Translation((a, f, z))).to_translation()
+        return ob
+
+    def cut(self, targets, a0, f0, a1, f1, z0, z1):
+        """Cuts a box-shaped hole (a pit, a recess) out of the target objects."""
+        bpy.ops.mesh.primitive_cube_add(size=1)
+        ob = bpy.context.object
+        ob.scale = (abs(a1 - a0), abs(f1 - f0), abs(z1 - z0))
+        ob.location = ((a0 + a1) / 2, (f0 + f1) / 2, (z0 + z1) / 2)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        ob.data.transform(self.view @ ob.matrix_world)
+        ob.matrix_world = Matrix.Identity(4)
+        ob.hide_render = True
+        ob["cutter"] = True
+        for t in targets:
+            mod = t.modifiers.new("cut", "BOOLEAN")
+            mod.operation = "DIFFERENCE"
+            mod.object = ob
+            mod.solver = "EXACT"
+        return ob
 
     # --- placing
     def _place(self, ob, mat, bevel=0.0):
@@ -145,6 +250,8 @@ class Scene:
         return ob
 
     def _bake(self, ob):
+        if self.glow:
+            self._glows[ob.name] = self.glow
         if self.layer:
             self.layers.setdefault(self.layer, []).append(ob)
         n = len([o for o in bpy.data.objects if o.type == "MESH"])
@@ -300,7 +407,7 @@ class Scene:
         sc = self.sc
         mine = set(self.layers.get(name, []))
         for ob in sc.objects:
-            if ob.type != "MESH":
+            if ob.type != "MESH" or ob.get("cutter"):
                 continue
             ob.hide_render = False
             ob.is_holdout = ob not in mine and not any(ob in v for v in self.layers.values())
@@ -310,7 +417,7 @@ class Scene:
         bpy.ops.render.render(write_still=True)
         for ob in sc.objects:
             ob.is_holdout = False
-        self._ink(path, SEAM_CELLS)
+        self._ink(path, LOOSE_OUTLINE_CELLS)
 
     def _ink(self, path, outline_cells):
         import os
@@ -337,17 +444,21 @@ class Scene:
                  sc.view_settings.view_transform, sc.render.image_settings.color_depth)
         sc.cycles.samples, sc.cycles.use_denoising, sc.render.filter_size = 1, False, 0.01
         sc.view_settings.view_transform = "Raw"
-        sc.render.image_settings.color_depth = "16"
+        # Float EXR: an 8- or 16-bit PNG would round neighbouring indices together.
+        sc.render.image_settings.file_format = "OPEN_EXR"
+        sc.render.image_settings.color_depth = "32"
         vl.material_override = idmat
-        id_path = path[:-4] + ".id.png"
+        id_path = path[:-4] + ".id.exr"
         sc.render.filepath = id_path
         bpy.ops.render.render(write_still=True)
         vl.material_override = None
+        sc.render.image_settings.file_format = "PNG"
         (sc.cycles.samples, sc.cycles.use_denoising, sc.render.filter_size,
          sc.view_settings.view_transform, sc.render.image_settings.color_depth) = saved
 
         img = bpy.data.images.load(path)
         idi = bpy.data.images.load(id_path)
+        idi.colorspace_settings.name = "Non-Color"
         w, h = img.size
         px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
         ids = np.array(idi.pixels[:], dtype=np.float32).reshape(h, w, 4)
@@ -378,7 +489,31 @@ class Scene:
             edge |= diff
         seam_r = max(1, round(SEAM_CELLS * CELL / 2))
         seam = grow(edge, seam_r - 1) & inside if seam_r > 1 else edge
-        px[seam, 0:3] = np.array(SEAM, dtype=np.float32) / 255.0
+        px[seam, 0:3] *= SEAM_TONE
+
+        # Glow halos: the glowing parts' colour bled over what's round them, inside the shape.
+        def blur(a, r):
+            for _ in range(3):
+                c = np.cumsum(np.pad(a, ((0, 0), (r + 1, r)), mode="edge"), axis=1)
+                a = (c[:, 2 * r + 1:] - c[:, :-2 * r - 1]) / (2 * r + 1)
+                c = np.cumsum(np.pad(a, ((r + 1, r), (0, 0)), mode="edge"), axis=0)
+                a = (c[2 * r + 1:, :] - c[:-2 * r - 1, :]) / (2 * r + 1)
+            return a
+        by_glow = {}
+        for ob in sc.objects:
+            g = self._glows.get(ob.name)
+            if g and ob.type == "MESH" and not ob.hide_render:
+                by_glow.setdefault(g, []).append(ob.pass_index)
+        for (rgb, reach, strength), idx in by_glow.items():
+            src = np.isin(oid, idx) & inside
+            if not src.any():
+                continue
+            r = max(1, round(reach * CELL / 3))
+            halo = np.clip(blur(src.astype(np.float32), r) * strength, 0, 1)
+            halo[src] = 0
+            halo[~inside] = 0
+            col = np.array(rgb, dtype=np.float32) / 255.0
+            px[:, :, 0:3] = px[:, :, 0:3] * (1 - halo[:, :, None]) + col * halo[:, :, None]
         # The silhouette outline, drawn outward from the shape.
         r = max(1, round(outline_cells * CELL))
         ring = grow(inside, r) & ~inside

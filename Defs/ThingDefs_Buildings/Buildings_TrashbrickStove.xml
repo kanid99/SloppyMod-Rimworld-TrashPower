@@ -312,8 +312,8 @@
 			</li>
 			<!-- Steam wisps from the exhaust stack, where the safety valve vents too. -->
 			<li Class="TrashbrickBurning.CompProperties_MachineEffects">
-				<steam><a>0.26</a><f>1.8</f><z>0.86</z></steam>
-				<smoke><a>0.26</a><f>1.8</f><z>0.88</z></smoke>
+				<steam><a>0.36</a><f>1.7</f><z>0.57</z></steam>
+				<smoke><a>0.36</a><f>1.7</f><z>0.6</z></smoke>
 				<sound>STB_SteamEngineAmbience</sound>
 			</li>
 
@@ -643,7 +643,7 @@
 			</li>
 			<!-- Steam wisps from the exhaust stack, where the safety valve vents too. -->
 			<li Class="TrashbrickBurning.CompProperties_MachineEffects">
-				<steam><a>0.42</a><f>3.2</f><z>1.05</z></steam>
+				<steam><a>0.42</a><f>3.2</f><z>0.72</z></steam>
 			</li>
 
 			<!-- Joins the pressurised hot water network when a pipe runs under it. -->
@@ -802,7 +802,7 @@
 			</li>
 			<!-- Steam wisps from the exhaust stack, where the safety valve vents too. -->
 			<li Class="TrashbrickBurning.CompProperties_MachineEffects">
-				<steam><a>2.5</a><f>3.9</f><z>1.1</z></steam>
+				<steam><a>2.55</a><f>3.9</f><z>0.87</z></steam>
 			</li>
 
 			<!-- Joins the pressurised hot water network when a pipe runs under it. -->
