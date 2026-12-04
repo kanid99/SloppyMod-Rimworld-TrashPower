@@ -398,6 +398,7 @@ class Scene:
                 ob.hide_render = True
         sc.render.filepath = path
         bpy.ops.render.render(write_still=True)
+        self._building = None
         self._ink(path, OUTLINE_CELLS)
 
     def render_layer(self, name, path):
@@ -417,9 +418,12 @@ class Scene:
         bpy.ops.render.render(write_still=True)
         for ob in sc.objects:
             ob.is_holdout = False
-        self._ink(path, LOOSE_OUTLINE_CELLS)
+        self._ink(path, LOOSE_OUTLINE_CELLS, over=self._building)
 
-    def _ink(self, path, outline_cells):
+    def _ink(self, path, outline_cells, over=None):
+        """`over`: for a loose layer, the building's own drawn area. Inside it the layer gets the
+        same soft edge as any part of the machine - its own edge a darker tone - and the hard
+        outline only where it hangs out past the building, against the ground."""
         import os
         import numpy as np
         sc = self.sc
@@ -517,9 +521,17 @@ class Scene:
         # The silhouette outline, drawn outward from the shape.
         r = max(1, round(outline_cells * CELL))
         ring = grow(inside, r) & ~inside
+        if over is not None:
+            ring &= ~over
+            # Soft edge over the machine: the part's own rim, a seam tone darker.
+            rim = inside & grow(~inside, max(1, round(SEAM_CELLS * CELL)))
+            rim &= grow(over, 1)
+            px[rim, 0:3] *= SEAM_TONE
         px[ring, 0:3] = np.array(OUTLINE, dtype=np.float32) / 255.0
         px[ring, 3] = 1.0
         img.pixels[:] = px.ravel()
+        if over is None:
+            self._building = px[:, :, 3] > 0.5
         img.filepath_raw = path
         img.file_format = "PNG"
         img.save()

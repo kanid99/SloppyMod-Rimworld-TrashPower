@@ -698,6 +698,16 @@ def casing_(s, a0, f0, a1, f1, zc, col):
 SHAFT = 0.19        # the turbines' shaft height: casing tops 0.33 / 0.375 / 0.425, as the 2D art
 
 
+def elbow(s, a, f, zc, r, col):
+    """A pipe bend: a fat joint where two straight runs meet (centre at zc)."""
+    s.sphere(a, f, zc, r * 1.3, s.mat(sh(col, 0.85)))
+
+
+def riser(s, a, f, z0, z1, r, col):
+    """A short vertical pipe from z0 up to z1."""
+    s.cyl(a, f, r, z0, z1 - z0, s.mat(col), bevel=min(0.006, r * 0.3), verts=24)
+
+
 def stud_row(s, pts_z, r, col):
     s.part = ("studs", pts_z[0])
     for a, f, z in pts_z:
@@ -754,7 +764,9 @@ def cobbled_turbine(s):
     """The low-tech turbine, jerry-rigged: the same anatomy, but each casing stage is a different
     scrap a little off the line of the last, weld beads and straps hold the joints, timber chocks
     shim the drums, a salvaged radiator and a spare tank are bolted on the side, gauges are stuck on
-    where there was room, on a patchwork of scrap plates. Loose: a bypass pipe over the top, a cover
+    where there was room, on a patchwork of scrap plates. Every pipe goes somewhere: a drain from the
+    steam chest to the drip bucket, a bypass from the chest over the casing into the exhaust box, the
+    radiator's lines into the casing, the spare tank into the radiator. Loose: the bypass run, a cover
     plate on one bolt, cables, gauges, nuts. The flywheel and belt frames are still 2D overlays."""
     rnd = random.Random(23)
     patchwork(s, [(0.1, 0.1, 0.84, 0.44), (1.06, 0.1, 1.9, 0.62), (0.1, 1.2, 0.5, 2.3),
@@ -798,17 +810,42 @@ def cobbled_turbine(s):
     drum(s, 0.5, 2.18, 1.5, 2.72, 0.12, 0.34, sh(OLIVE, 1.05), axis="f", ribs=6)
     drum(s, 0.76, 2.72, 1.28, 2.88, 0.07, 0.22, sh(RUST, 0.9), axis="f")
     radiator(s, 1.62, 0.66, 1.92, 1.36, sh(STEEL, 0.9))
+    # Its cooling lines run into the casing at the shaft line, one a different scrap from the other.
+    pipe(s, 1.34, 0.86, 1.64, 0.86, SHAFT - 0.03, 0.06, sh(RUST, 1.05))
+    pipe(s, 1.39, 1.2, 1.64, 1.2, SHAFT - 0.03, 0.06, (104, 116, 120))
     cylinder(s, 1.77, 1.62, 0.13, 0.07, 0.28, sh(OLIVE, 0.95), rings=1)
+    pipe(s, 1.77, 1.34, 1.77, 1.51, 0.1, 0.06, sh(STEEL, 0.85))        # spare tank into the radiator
     jb = slab(s, 1.62, 2.3, 1.9, 2.66, 0.07, 0.2, sh(OLIVE, 0.9), radius=0.02)
     line(s, 1.65, 2.48, 1.87, 2.48, 0.27, 0.012, sh(OLIVE, 0.7), h=0.004)
-    pipe(s, 0.14, 0.9, 0.14, 2.86, 0.07, 0.085, (104, 116, 120))
+    # The drain line: out of the steam chest's side, back down the near side (taped at the
+    # joints), then up and over into the drip bucket - which is why the bucket is there.
+    drain, dc = (104, 116, 120), 0.07 + 0.0425
+    pipe(s, 0.14, 0.8, 0.2, 0.8, 0.07, 0.085, drain, flanges=False)
+    elbow(s, 0.14, 0.8, dc, 0.0425, drain)
+    pipe(s, 0.14, 0.8, 0.14, 2.62, 0.07, 0.085, drain)
+    elbow(s, 0.14, 2.62, dc, 0.0425, drain)
+    riser(s, 0.14, 2.62, dc, 0.25, 0.0425, drain)
+    elbow(s, 0.14, 2.62, 0.25, 0.0425, drain)
+    pipe(s, 0.14, 2.62, 0.14, 2.76, 0.25 - 0.0425, 0.085, drain, flanges=False)
+    elbow(s, 0.14, 2.76, 0.25, 0.0425, drain)
+    pipe(s, 0.14, 2.76, 0.3, 2.76, 0.25 - 0.0425, 0.085, drain, flanges=False)
+    riser(s, 0.32, 2.76, 0.17, 0.27, 0.036, sh(drain, 0.85))          # spout over the bucket
     tape(s, 0.14, 1.9, 2.0, 0.1125, 0.0425)
     tape(s, 0.14, 1.2, 1.27, 0.1125, 0.0425)
     battery(s, 1.3, 0.12, 1.62, 0.34)
     bucket(s, 0.34, 2.76)
     cable(s, 1.46, 0.34, 0.2, 1.72, 0.62, 0.27, 0.05, 0.035, (70, 70, 72))
+    # The bypass: up out of the steam chest's lid, over the casing, down into the exhaust box. The
+    # risers are welded in; the run between them sits loose in its clamps and rattles.
+    byp = sh(RUST, 1.1)
+    riser(s, 0.4, 0.74, 0.36, 0.42, 0.03, byp)
+    elbow(s, 0.4, 0.74, 0.42, 0.03, byp)
+    riser(s, 0.4, 1.66, 0.18, 0.42, 0.03, byp)
+    elbow(s, 0.4, 1.66, 0.42, 0.03, byp)
     s.layer = "LooseA"
-    pipe(s, 0.3, 0.62, 0.3, 1.56, 0.36, 0.06, sh(RUST, 1.1))
+    pipe(s, 0.4, 0.74, 0.4, 1.66, 0.39, 0.06, byp, flanges=False)
+    for f in (1.0, 1.4):
+        s.box(0.37, f - 0.012, 0.43, f + 0.012, 0.385, 0.458, s.mat(sh(STEEL, 0.8)), bevel=0.004)   # clamps
     ol_h = CASING_K * (1.54 - 0.42)
     curved_patch(s, 0.62, 1.58, 0.9, 1.76, 0.42, 1.54, SHAFT - 0.008 - ol_h / 2, ol_h, sh(STEEL, 1.1),
                  thick=0.015, bolts=0.025)
