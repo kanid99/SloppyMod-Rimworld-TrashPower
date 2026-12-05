@@ -210,3 +210,6 @@ Every building is modelled in Blender and rendered by `render3d/render.py` (Pyth
 - Style: the owner's 2D art first, then core RimWorld and VFE Factory - chunky forms, matte
   painted metal, warm greys, few large details.
 - One-view buildings (Graphic_Single) are marked `single` in MODELS and written as `<texture>.png`.
+- The pipe atlases: `render3d/pipes.py` renders each of the 16 link tiles as a 1x1 scene, then
+  `python3.13 Source/Art/render3d/pipes.py --assemble` builds the atlas (same layout as before) and
+  menu icon. The blueprint atlases stay flat blue, drawn by draw_sprites.py.

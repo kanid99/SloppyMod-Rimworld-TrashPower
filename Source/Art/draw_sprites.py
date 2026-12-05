@@ -1019,7 +1019,7 @@ def hot_water_pipe():
     i % 4 and row 3 - i // 4 from the top (the UV origin is bottom-left). Read off a working VE
     atlas rather than remembered; verify_art.py checks the straights land in the right tiles."""
     import os
-    for name, bp in (("STB_HotWaterPipe_Atlas", False), ("STB_HotWaterPipe_Blueprint_Atlas", True)):
+    for name, bp in (("STB_HotWaterPipe_Blueprint_Atlas", True),):
         atlas = Image.new("RGBA", (PIPE_TILE * 4, PIPE_TILE * 4), (0, 0, 0, 0))
         for i in range(16):
             links = (bool(i & 1), bool(i & 2), bool(i & 4), bool(i & 8))
@@ -1028,9 +1028,7 @@ def hot_water_pipe():
         os.makedirs(os.path.dirname(path), exist_ok=True)
         atlas.save(path)
         print("wrote", path, atlas.size)
-    icon = _pipe_tile((False, True, False, True))
-    icon.save(f"{OUT}/Things/Building/Linked/STB_HotWaterPipe_MenuIcon.png")
-    print("wrote", f"{OUT}/Things/Building/Linked/STB_HotWaterPipe_MenuIcon.png")
+    # The atlas itself and the menu icon are rendered in 3D now: render3d/pipes.py.
 
 
 def hot_water_valve():
@@ -1304,7 +1302,7 @@ def exhaust_pipe():
     flue pipe, sooty, its bands a step lighter, and no accent - soot is its colour."""
     import os
     kw = dict(lag=(88, 85, 82), band=(112, 108, 104), stripe_col=None, width=0.2)
-    for name, bp in (("STB_ExhaustPipe_Atlas", False), ("STB_ExhaustPipe_Blueprint_Atlas", True)):
+    for name, bp in (("STB_ExhaustPipe_Blueprint_Atlas", True),):
         atlas = Image.new("RGBA", (PIPE_TILE * 4, PIPE_TILE * 4), (0, 0, 0, 0))
         for i in range(16):
             links = (bool(i & 1), bool(i & 2), bool(i & 4), bool(i & 8))
@@ -1313,9 +1311,7 @@ def exhaust_pipe():
         os.makedirs(os.path.dirname(path), exist_ok=True)
         atlas.save(path)
         print("wrote", path, atlas.size)
-    icon = _pipe_tile((False, True, False, True), **kw)
-    icon.save(f"{OUT}/Things/Building/Linked/STB_ExhaustPipe_MenuIcon.png")
-    print("wrote", f"{OUT}/Things/Building/Linked/STB_ExhaustPipe_MenuIcon.png")
+    # The atlas itself and the menu icon are rendered in 3D now: render3d/pipes.py.
 
 
 def exhaust_port():
@@ -1517,7 +1513,8 @@ def turbine_motion(rot):
 if __name__ == "__main__":
     # The buildings are rendered in 3D now (Source/Art/render3d: render.py). Their 2D functions stay
     # for reference but no longer write the textures. Still drawn here: the turbines' animation
-    # frames (overlays matching the 3D bodies), the pipe atlases, the fan, the fire glow, pellets.
+    # frames (overlays matching the 3D bodies), the pipes' blueprint atlases, the fan, the fire
+    # glow, pellets. The pipe atlases themselves: render3d/pipes.py.
     for r in ROTS:
         turbine_motion(r)
     hot_water_pipe()
