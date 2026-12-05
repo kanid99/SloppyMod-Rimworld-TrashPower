@@ -213,3 +213,6 @@ Every building is modelled in Blender and rendered by `render3d/render.py` (Pyth
 - The pipe atlases: `render3d/pipes.py` renders each of the 16 link tiles as a 1x1 scene, then
   `python3.13 Source/Art/render3d/pipes.py --assemble` builds the atlas (same layout as before) and
   menu icon. The blueprint atlases stay flat blue, drawn by draw_sprites.py.
+- The turbines' animation frames: `render.py --motion steam_turbine cobbled_turbine`. Each frame is
+  the moving parts (models.MOTION) rendered as a layer over the building - held out by it, with the
+  loose parts' soft edges - and written as `<animTexPath><i>_<rot>.png`.

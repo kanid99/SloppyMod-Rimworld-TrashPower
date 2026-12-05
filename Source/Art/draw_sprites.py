@@ -1511,12 +1511,10 @@ def turbine_motion(rot):
 
 
 if __name__ == "__main__":
-    # The buildings are rendered in 3D now (Source/Art/render3d: render.py). Their 2D functions stay
-    # for reference but no longer write the textures. Still drawn here: the turbines' animation
-    # frames (overlays matching the 3D bodies), the pipes' blueprint atlases, the fan, the fire
-    # glow, pellets. The pipe atlases themselves: render3d/pipes.py.
-    for r in ROTS:
-        turbine_motion(r)
+    # The buildings, pipes and the turbines' animation frames are rendered in 3D now
+    # (Source/Art/render3d: render.py, render.py --motion, pipes.py). Their 2D functions stay for
+    # reference but no longer write the textures. Still drawn here: the pipes' flat blueprint
+    # atlases, the generator fan, the fire glow, the pellets.
     hot_water_pipe()
     exhaust_pipe()
     fire_glow()

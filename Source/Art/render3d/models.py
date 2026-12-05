@@ -113,6 +113,7 @@ def drum(s, a0, f0, a1, f1, z0, h, col, axis="f", ribs=0):
         t = lo + (hi - lo) * k / (ribs + 1)
         one(t - 0.01, t + 0.01, 1.015, sh(col, 0.8))
     s.part = None
+    s.last_drum = out[0]
     return out[0]
 
 
@@ -709,6 +710,8 @@ def riser(s, a, f, z0, z1, r, col):
 
 
 def stud_row(s, pts_z, r, col):
+    if not pts_z:
+        return
     s.part = ("studs", pts_z[0])
     for a, f, z in pts_z:
         s.cyl(a, f, r, z - 0.004, 0.014, s.mat(col), bevel=0.004, verts=8)
@@ -738,10 +741,18 @@ def steam_turbine(s):
     for a0, a1, f0, f1 in ((0.66, 1.34, 0.48, 1.0), (0.56, 1.44, 1.04, 1.46), (0.44, 1.56, 1.5, 1.96)):
         z0, hh = casing_(s, a0, f0, a1, f1, SHAFT, casing)
         top = z0 + hh
-        line(s, 1.0, f0 + 0.04, 1.0, f1 - 0.04, top - 0.002, 0.016, sh(casing, 0.62), h=0.005)
+        hatch = f0 == 1.04
+        if hatch:
+            inspection_hatch(s, s.last_drum, a0, a1, z0, hh, sh(casing, 0.9))
+        segs = [(f0 + 0.04, HATCH[1] - 0.06), (HATCH[3] + 0.06, f1 - 0.04)] if hatch else [(f0 + 0.04, f1 - 0.04)]
+        for g0, g1 in segs:
+            if g1 - g0 > 0.02:
+                line(s, 1.0, g0, 1.0, g1, top - 0.002, 0.016, sh(casing, 0.62), h=0.005)
         n = max(2, int((f1 - f0) / 0.1))
-        stud_row(s, [(1.0 + da, f0 + 0.07 + (f1 - f0 - 0.14) * k / max(1, n - 1), drum_top(1.0 + da, a0, a1, z0, hh))
-                     for k in range(n) for da in (-0.07, 0.07)], 0.014, sh(casing, 1.22))
+        stud_row(s, [(1.0 + da, f, drum_top(1.0 + da, a0, a1, z0, hh))
+                     for f in (f0 + 0.07 + (f1 - f0 - 0.14) * k / max(1, n - 1) for k in range(n))
+                     if not (hatch and HATCH[1] - 0.06 <= f <= HATCH[3] + 0.06) for da in (-0.07, 0.07)],
+                 0.014, sh(casing, 1.22))
     for a0, a1, f in ((0.62, 1.38, 1.02), (0.52, 1.48, 1.48)):
         z0, hh = casing_(s, a0, f - 0.03, a1, f + 0.03, SHAFT, sh(casing, 1.1))
         stud_row(s, [(a, f, drum_top(a, a0, a1, z0, hh)) for a in
@@ -763,10 +774,10 @@ def steam_turbine(s):
 def cobbled_turbine(s):
     """The low-tech turbine, jerry-rigged: the same anatomy, but each casing stage is a different
     scrap a little off the line of the last, weld beads and straps hold the joints, timber chocks
-    shim the drums, a salvaged radiator and a spare tank are bolted on the side, gauges are stuck on
+    shim the drums, a salvaged radiator and a dynamo are bolted on the side, gauges are stuck on
     where there was room, on a patchwork of scrap plates. Every pipe goes somewhere: a drain from the
     steam chest to the drip bucket, a bypass from the chest over the casing into the exhaust box, the
-    radiator's lines into the casing, the spare tank into the radiator. Loose: the bypass run, a cover
+    radiator's lines into the casing, the dynamo wired to the junction box. Loose: the bypass run, a cover
     plate on one bolt, cables, gauges, nuts. The flywheel and belt frames are still 2D overlays."""
     rnd = random.Random(23)
     patchwork(s, [(0.1, 0.1, 0.84, 0.44), (1.06, 0.1, 1.9, 0.62), (0.1, 1.2, 0.5, 2.3),
@@ -813,8 +824,10 @@ def cobbled_turbine(s):
     # Its cooling lines run into the casing at the shaft line, one a different scrap from the other.
     pipe(s, 1.34, 0.86, 1.64, 0.86, SHAFT - 0.03, 0.06, sh(RUST, 1.05))
     pipe(s, 1.39, 1.2, 1.64, 1.2, SHAFT - 0.03, 0.06, (104, 116, 120))
+    # The salvaged dynamo the flywheel belts round (its pulley turns in the animation frames),
+    # wired back to the junction box.
     cylinder(s, 1.77, 1.62, 0.13, 0.07, 0.28, sh(OLIVE, 0.95), rings=1)
-    pipe(s, 1.77, 1.34, 1.77, 1.51, 0.1, 0.06, sh(STEEL, 0.85))        # spare tank into the radiator
+    cable(s, 1.84, 1.7, 0.2, 1.84, 2.3, 0.2, 0.06, 0.03, (70, 70, 72))
     jb = slab(s, 1.62, 2.3, 1.9, 2.66, 0.07, 0.2, sh(OLIVE, 0.9), radius=0.02)
     line(s, 1.65, 2.48, 1.87, 2.48, 0.27, 0.012, sh(OLIVE, 0.7), h=0.004)
     # The drain line: out of the steam chest's side, back down the near side (taped at the
@@ -1020,6 +1033,106 @@ def exhaust_port_wall(s):
     s.box(0.3, 0.42, 0.7, 0.62, 0.22, 0.23, s.mat((22, 21, 20)), bevel=0)
     slab(s, 0.22, 0.52, 0.78, 0.7, 0.5, 0.035, sh(duct, 1.1), radius=0.015)
     dots(s, [(0.26, 0.6), (0.74, 0.6)], 0.535, 0.016, sh(duct, 1.3), verts=6)
+
+
+# ------------------------------------------------------------------ turbines' moving parts
+HATCH = (0.68, 1.12, 1.32, 1.38)    # the steam turbine's inspection hatch, a0 f0 a1 f1
+BRASS = (160, 142, 104)
+
+
+def inspection_hatch(s, body, a0, a1, z0, h, col):
+    """A window cut in a casing's top over the rotor: a bolted frame bent to the casing, a dark
+    drum inside. The blade rows that stream across it are in the animation frames."""
+    h0, g0, h1, g1 = HATCH
+    s.cut([body], h0, g0, h1, g1, drum_top(h0, a0, a1, z0, h) - 0.05, z0 + h + 0.2)
+    s.box(h0, g0, h1, g1, z0, drum_top(h0, a0, a1, z0, h) - 0.07, s.mat((28, 28, 30)), bevel=0)
+    rim = 0.04
+    for (b0, c0, b1, c1) in ((h0 - rim, g0 - rim, h1 + rim, g0), (h0 - rim, g1, h1 + rim, g1 + rim)):
+        curved_patch(s, b0, c0, b1, c1, a0, a1, z0, h, col, thick=0.014, bolts=0.012)
+    for (b0, b1) in ((h0 - rim, h0), (h1, h1 + rim)):
+        curved_patch(s, b0, g0, b1, g1, a0, a1, z0, h, col, thick=0.014, bolts=0.01)
+
+
+def steam_turbine_motion(s, t):
+    """One frame (t in 0..1) of the steam turbine's moving parts: the flyball governor on the steam
+    chest (half a turn over the cycle - two identical weights), the shaft coupling's bolts rolling
+    one bolt spacing, and the rotor's blade rows streaming one pitch across the hatch."""
+    # Governor: spindle, two arms and brass weights round its head.
+    a, f, z = 0.38, 0.74, 0.46
+    top = z + 0.22
+    s.cyl(a, f, 0.016, z, top - z, s.mat(sh(STEEL, 0.85)), bevel=0, verts=12)
+    for k in (0, math.pi):
+        th = t * math.pi + k
+        ba, bf, bz = a + math.cos(th) * 0.13, f + math.sin(th) * 0.13, top - 0.07
+        s.cable([(a, f, top), ((a + ba) / 2, (f + bf) / 2, (top + bz) / 2 + 0.01), (ba, bf, bz)], 0.009,
+                s.mat(sh(STEEL, 1.1)))
+        s.sphere(ba, bf, bz, 0.048, s.mat(BRASS))
+    s.sphere(a, f, top, 0.032, s.mat(sh(STEEL, 1.2)))
+    # Coupling: a flange round the shaft, six bolts rolling over it.
+    c0, c1, cf0, cf1 = 0.8, 1.2, 1.97, 2.15
+    drum(s, c0, cf0, c1, cf1, 0.07, 0.27, sh(STEEL, 1.02), axis="f")
+    zc, ra, rz = 0.07 + 0.135, 0.2, 0.135
+    for k in range(6):
+        th = (k + t) * 2 * math.pi / 6
+        if math.cos(th) < -0.2:
+            continue
+        for ff in (cf0 + 0.03, cf1 - 0.03):
+            s.sphere(1.0 + math.sin(th) * ra * 0.97, ff, zc + math.cos(th) * rz * 0.97, 0.022, s.mat(sh(STEEL, 1.3)))
+    # Blade rows under the hatch, moving across the shaft.
+    h0, g0, h1, g1 = HATCH
+    pitch = (h1 - h0) / 7
+    zb = 0.3
+    for (r0, r1, shift) in ((g0 + 0.02, (g0 + g1) / 2 - 0.012, 0.0), ((g0 + g1) / 2 + 0.012, g1 - 0.02, 0.5)):
+        for k in range(-1, 9):
+            b = h0 + (k + shift + t) * pitch
+            lo, hi = max(h0 + 0.005, b), min(h1 - 0.005, b + pitch * 0.4)
+            if hi - lo > 0.006:
+                s.box(lo, r0, hi, r1, zb - 0.04, zb, s.mat(sh(STEEL, 1.18)), bevel=0.003)
+
+
+def cobbled_turbine_motion(s, t):
+    """One frame of the cobbled turbine's moving parts: three balance weights going round the
+    flywheel's rim (a third of a turn over the cycle), and the flat belt from a pulley on the
+    flywheel's end to one on the salvaged dynamo - its laced splices running round, both pulleys'
+    spokes turning (the dynamo's twice as fast)."""
+    # Flywheel weights: on the rim of the flywheel (a 0.3-1.7, f 2.04-2.14, z 0.07-0.49).
+    ac, zc, ra, rz = 1.0, 0.28, 0.7, 0.21
+    for k in range(3):
+        th = (k + t) / 3 * 2 * math.pi
+        a, z = ac + math.cos(th) * ra, zc + math.sin(th) * rz
+        if math.sin(th) < -0.3:
+            continue
+        s.box(a - 0.035, 2.025, a + 0.035, 2.155, z - 0.03, z + 0.03, s.mat((150, 112, 82)), bevel=0.008)
+    # Belt drive: pulleys lying flat (axis up), the belt's two runs between them.
+    p1, p2, half = (1.8, 2.09, 0.3, 0.09), (1.77, 1.62, 0.38, 0.07), 0.07
+    for (pa, pf, pz, pr), turns in ((p1, 1.0), (p2, 2.0)):
+        s.cyl(pa, pf, pr, pz - 0.03, 0.03, s.mat(sh(STEEL, 0.78)), bevel=0.006)
+        base = t * turns * 2 * math.pi / 3
+        for k in range(3):
+            th = base + k * 2 * math.pi / 3
+            s.pipe(pa, pf, pa + math.cos(th) * pr * 0.75, pf + math.sin(th) * pr * 0.75, pz + 0.006, 0.008,
+                   s.mat(sh(STEEL, 1.2)))
+        s.cyl(pa, pf, pr * 0.28, pz, 0.012, s.mat(sh(STEEL, 1.1)), bevel=0.004)
+    if p1[2] < 0.36:      # the flywheel's pulley needs a post up to the belt's height
+        s.cyl(p1[0], p1[1], 0.025, 0.07, p1[2] - 0.1, s.mat(sh(STEEL, 0.8)), bevel=0.004)
+    runs = []
+    for side in (-1, 1):
+        a_s, a_e = p1[0] + side * p1[3], p2[0] + side * p2[3]
+        runs.append(((a_s, p1[1], p1[2] + 0.012), (a_e, p2[1], p2[2] + 0.012)))
+    for (q0, q1) in runs:
+        s.cable([q0, q1], 0.012, s.mat((74, 62, 52)))
+    for k in range(3):
+        u = ((k + t) / 3) % 1.0
+        (q0, q1), w = (runs[0], u * 2) if u < 0.5 else ((runs[1][1], runs[1][0]), (u - 0.5) * 2)
+        s.sphere(q0[0] + (q1[0] - q0[0]) * w, q0[1] + (q1[1] - q0[1]) * w, q0[2] + (q1[2] - q0[2]) * w + 0.004,
+                 0.018, s.mat(sh(BRASS, 0.95)))
+
+
+MOTION = {
+    # name: (frames function, frame count, texture path; frames written as <path><i>_<rot>.png)
+    "steam_turbine": (steam_turbine_motion, 8, "Things/Building/Power/STB_SteamTurbine_Motion"),
+    "cobbled_turbine": (cobbled_turbine_motion, 8, "Things/Building/Power/STB_CobbledTurbine_Motion"),
+}
 
 
 # name: (function, width, depth, margin, texture path without _rot, single)

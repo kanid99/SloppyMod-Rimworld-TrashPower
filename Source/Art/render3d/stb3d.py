@@ -401,6 +401,17 @@ class Scene:
         self._building = None
         self._ink(path, OUTLINE_CELLS)
 
+    def render_mask(self, path):
+        """The building at one sample, only to learn where it's drawn (for a layer's soft edges);
+        the file is removed."""
+        import os
+        sc = self.sc
+        saved = sc.cycles.samples, sc.cycles.use_denoising
+        sc.cycles.samples, sc.cycles.use_denoising = 1, False
+        self.render(path)
+        sc.cycles.samples, sc.cycles.use_denoising = saved
+        os.remove(path)
+
     def render_layer(self, name, path):
         """One loose-part layer alone, on the building's canvas: the building's own parts hold
         it out where they stand in front of it, so it lines up when CompLooseParts shakes it.
