@@ -436,8 +436,24 @@ def cobbled_stove(s):
     finned(s, 1.06, 1.42, 1.86, 1.86, 0.11, 0.3, sh(OLIVE, 1.05), 7)
     slab(s, 1.18, 1.3, 1.36, 1.42, 0.14, 0.14, sh(STEEL, 0.9), radius=0.02)
     jbox(s, 1.56, 0.56, 1.88, 1.16, 0.07, 0.2, sh(STEEL, 0.92))
-    pipe(s, 0.14, 0.44, 0.14, 1.84, 0.07, 0.085, (104, 116, 120))
-    pipe(s, 0.26, 0.5, 0.26, 1.3, 0.07, 0.065, sh(RUST, 1.05))
+    # Every pipe goes somewhere: the grey drain out of the firebox's side, back along the edge and
+    # up over the drip bucket; the rust line out of the firebox, through its rattling loose length,
+    # into the flue's foot.
+    drain = (104, 116, 120)
+    pipe(s, 0.14, 0.6, 0.38, 0.6, 0.07, 0.085, drain, flanges=False)
+    elbow(s, 0.14, 0.6, 0.1125, 0.0425, drain)
+    pipe(s, 0.14, 0.6, 0.14, 1.72, 0.07, 0.085, drain)
+    elbow(s, 0.14, 1.72, 0.1125, 0.0425, drain)
+    riser(s, 0.14, 1.72, 0.1125, 0.25, 0.0425, drain)
+    elbow(s, 0.14, 1.72, 0.25, 0.0425, drain)
+    pipe(s, 0.14, 1.72, 0.14, 1.84, 0.25 - 0.0425, 0.085, drain, flanges=False)
+    riser(s, 0.15, 1.86, 0.17, 0.27, 0.034, sh(drain, 0.85))        # spout over the bucket
+    rust = sh(RUST, 1.05)
+    pipe(s, 0.26, 0.56, 0.38, 0.56, 0.07, 0.065, rust, flanges=False)
+    elbow(s, 0.26, 0.56, 0.1025, 0.0325, rust)
+    pipe(s, 0.26, 0.56, 0.26, 1.3, 0.07, 0.065, rust)
+    elbow(s, 0.26, 1.62, 0.1025, 0.0325, rust)
+    pipe(s, 0.26, 1.62, 0.42, 1.62, 0.07, 0.065, rust, flanges=False)  # into the flue's foot
     tape(s, 0.14, 1.02, 1.1, 0.07 + 0.0425, 0.0425)
     tape(s, 0.26, 0.86, 0.92, 0.07 + 0.0325, 0.0325)
     battery(s, 1.5, 0.14, 1.86, 0.4)
@@ -474,8 +490,17 @@ def gasifier(s):
     for a in (1.12, 1.4, 1.68):
         canister(s, a, 1.34, 0.12, 0.39, 0.2)
     stack(s, 0.36, 1.7, 0.15, 0.07, 0.5, body)
-    pipe(s, 0.6, 1.66, 1.86, 1.66, 0.07, 0.09, (150, 156, 164))
-    pipe(s, 0.6, 1.82, 1.86, 1.82, 0.07, 0.07, sh(TEAL, 0.9))
+    # The exhaust manifold from the stack's foot to the edge, fed from the housing's back; the teal
+    # coolant line off the housing, lifted over it, then along to the edge (where the networks
+    # connect).
+    man, tl = (150, 156, 164), sh(TEAL, 0.9)
+    pipe(s, 0.48, 1.66, 1.96, 1.66, 0.07, 0.09, man)
+    pipe(s, 1.4, 1.48, 1.4, 1.66, 0.07, 0.09, man, flanges=False)
+    elbow(s, 1.4, 1.66, 0.115, 0.045, man)
+    pipe(s, 0.7, 1.48, 0.7, 1.82, 0.18, 0.07, tl, flanges=False)
+    elbow(s, 0.7, 1.82, 0.215, 0.035, tl)
+    riser(s, 0.7, 1.82, 0.105, 0.215, 0.035, tl)
+    pipe(s, 0.7, 1.82, 1.96, 1.82, 0.07, 0.07, tl)
 
 
 # ------------------------------------------------------------------ large cobbled stove (3x4)
@@ -516,8 +541,29 @@ def large_cobbled_stove(s):
     pipe(s, 2.15, 3.66, 2.15, 3.92, 0.07, 0.1, HOT)
     radiator(s, 2.72, 0.62, 2.94, 1.62, sh(STEEL, 0.95))
     jbox(s, 1.95, 1.85, 2.3, 2.3, 0.07, 0.22, sh(STEEL, 0.92))
-    pipe(s, 0.14, 0.44, 0.14, 3.2, 0.07, 0.085, (104, 116, 120))
-    pipe(s, 0.26, 0.5, 0.26, 1.8, 0.07, 0.065, sh(RUST, 1.05))
+    # The grey drain out of the firebox, along the edge and up over the drip bucket; the rust line
+    # out of the firebox, through its rattling loose length, up into the boiler's side; a drain
+    # from the generator housing into the second bucket.
+    drain, rust = (104, 116, 120), sh(RUST, 1.05)
+    pipe(s, 0.14, 0.6, 0.32, 0.6, 0.07, 0.085, drain, flanges=False)
+    elbow(s, 0.14, 0.6, 0.1125, 0.0425, drain)
+    pipe(s, 0.14, 0.6, 0.14, 3.6, 0.07, 0.085, drain)
+    elbow(s, 0.14, 3.6, 0.1125, 0.0425, drain)
+    riser(s, 0.14, 3.6, 0.1125, 0.25, 0.0425, drain)
+    elbow(s, 0.14, 3.6, 0.25, 0.0425, drain)
+    pipe(s, 0.14, 3.6, 0.5, 3.6, 0.25 - 0.0425, 0.085, drain, flanges=False)
+    riser(s, 0.52, 3.6, 0.17, 0.27, 0.034, sh(drain, 0.85))
+    pipe(s, 0.26, 0.55, 0.32, 0.55, 0.07, 0.065, rust, flanges=False)
+    elbow(s, 0.26, 0.55, 0.1025, 0.0325, rust)
+    pipe(s, 0.26, 0.55, 0.26, 1.8, 0.07, 0.065, rust)
+    riser(s, 0.26, 2.2, 0.1025, 0.34, 0.0325, rust)
+    elbow(s, 0.26, 2.2, 0.1025, 0.0325, rust)
+    elbow(s, 0.26, 2.2, 0.34, 0.0325, rust)
+    pipe(s, 0.26, 2.2, 0.34, 2.2, 0.34 - 0.0325, 0.065, rust, flanges=False)   # into the boiler
+    pipe(s, 2.76, 3.5, 2.9, 3.5, 0.2, 0.05, drain, flanges=False)
+    elbow(s, 2.9, 3.5, 0.225, 0.025, drain)
+    pipe(s, 2.9, 3.5, 2.9, 3.8, 0.2, 0.05, drain, flanges=False)
+    riser(s, 2.9, 3.82, 0.16, 0.25, 0.022, sh(drain, 0.85))
     tape(s, 0.14, 1.2, 1.28, 0.1125, 0.0425)
     tape(s, 0.14, 2.5, 2.58, 0.1125, 0.0425)
     tape(s, 0.26, 0.9, 0.96, 0.1025, 0.0325)
@@ -559,9 +605,17 @@ def large_gasifier(s):
     drum(s, 0.9, 2.72, 2.7, 3.5, 0.07, 0.4, (120, 126, 132), axis="a", ribs=7)
     pipe(s, 1.8, 2.5, 1.8, 2.72, 0.2, 0.1, (150, 156, 164))
     stack(s, 0.45, 3.0, 0.2, 0.07, 0.62, body)
-    pipe(s, 0.9, 3.72, 2.86, 3.72, 0.07, 0.09, (150, 156, 164))
-    pipe(s, 0.9, 3.87, 2.86, 3.87, 0.07, 0.07, sh(TEAL, 0.9))
-    pipe(s, 2.2, 3.5, 2.2, 3.66, 0.07, 0.1, HOT)
+    # The exhaust manifold from the stack's foot to the edge; the teal line off the heat exchanger,
+    # lifted over it; the hot water outlet lifted over both, out to the edge.
+    man, tl = (150, 156, 164), sh(TEAL, 0.9)
+    pipe(s, 0.45, 3.18, 0.45, 3.72, 0.07, 0.09, man, flanges=False)
+    elbow(s, 0.45, 3.72, 0.115, 0.045, man)
+    pipe(s, 0.45, 3.72, 2.96, 3.72, 0.07, 0.09, man)
+    pipe(s, 1.2, 3.46, 1.2, 3.87, 0.18, 0.07, tl, flanges=False)
+    elbow(s, 1.2, 3.87, 0.215, 0.035, tl)
+    riser(s, 1.2, 3.87, 0.105, 0.215, 0.035, tl)
+    pipe(s, 1.2, 3.87, 2.96, 3.87, 0.07, 0.07, tl)
+    pipe(s, 2.2, 3.46, 2.2, 3.98, 0.19, 0.1, HOT)
 
 
 # ------------------------------------------------------------------ industrial gasifier (3x6)
@@ -597,8 +651,21 @@ def industrial_gasifier(s):
     pipe(s, 1.3, 5.7, 1.3, 5.92, 0.07, 0.11, HOT)
     stack(s, 2.5, 3.9, 0.2, 0.07, 0.8, body)
     stack(s, 2.5, 4.6, 0.2, 0.07, 0.8, body)
-    pipe(s, 0.18, 0.72, 0.18, 5.8, 0.07, 0.08, (150, 156, 164))
-    pipe(s, 2.84, 5.0, 2.84, 5.8, 0.07, 0.07, sh(TEAL, 0.9))
+    # The near side line: out of the housing's side, along to the heat exchanger and up into it.
+    # The far side's teal line: from the housing to the terminal box, clear of the stacks.
+    man, tl = (150, 156, 164), sh(TEAL, 0.9)
+    pipe(s, 0.12, 1.0, 0.24, 1.0, 0.07, 0.08, man, flanges=False)
+    elbow(s, 0.12, 1.0, 0.11, 0.04, man)
+    pipe(s, 0.12, 1.0, 0.12, 4.5, 0.07, 0.08, man)
+    elbow(s, 0.12, 4.5, 0.11, 0.04, man)
+    riser(s, 0.12, 4.5, 0.11, 0.3, 0.04, man)
+    elbow(s, 0.12, 4.5, 0.3, 0.04, man)
+    pipe(s, 0.12, 4.5, 0.6, 4.5, 0.26, 0.08, man, flanges=False)
+    pipe(s, 2.76, 3.3, 2.86, 3.3, 0.07, 0.07, tl, flanges=False)
+    elbow(s, 2.86, 3.3, 0.105, 0.035, tl)
+    pipe(s, 2.86, 3.3, 2.86, 5.4, 0.07, 0.07, tl)
+    elbow(s, 2.86, 5.4, 0.105, 0.035, tl)
+    pipe(s, 2.7, 5.4, 2.86, 5.4, 0.07, 0.07, tl, flanges=False)
     tb = slab(s, 2.2, 5.1, 2.72, 5.7, 0.07, 0.24, sh(body, 0.92), radius=0.02)
     for k in range(4):
         f = 5.1 + 0.6 * (0.25 + 0.17 * k)
